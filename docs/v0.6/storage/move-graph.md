@@ -1,124 +1,108 @@
 ---
-title: move_graph — relabel a graph atomically
-description: pgrdf.move_graph(src, dst) composes copy_graph + drop_graph in the caller's transaction to migrate every quad from src to dst.
+title: move_graph — move a graph's triples into an empty graph
+description: pgrdf.move_graph moves every triple of one named graph into an empty destination graph and drops the source, inside your transaction.
 ---
 
-# `move_graph` — relabel a graph atomically
+# `move_graph` — move a graph into an empty graph
 
-> Migrate every quad from one graph to another and remove the
-> source. Composes `copy_graph` + `drop_graph` in the caller's
-> transaction. Returns the count of triples moved.
+> Move every triple of one graph into an empty destination, then drop
+> the source. Returns the number of triples moved.
 
 ## What it does
 
 ```
-pgrdf.move_graph(src BIGINT, dst BIGINT) → BIGINT
-pgrdf.move_graph(src TEXT,   dst TEXT)   → BIGINT
+pgrdf.move_graph(src_iri TEXT, dst_iri TEXT) → BIGINT
+pgrdf.move_graph(src BIGINT,   dst BIGINT)   → BIGINT
 ```
 
-The IRI overload (shipped in v0.5.0) resolves both `src` and
-`dst` through `_pgrdf_graphs` and delegates to the id form.
+`move_graph` copies all of the source's triples, asserted and inferred,
+into the destination and then drops the source graph, IRI included.
+Both steps run in your transaction, so a `ROLLBACK` undoes both.
 
-Internally:
-
-1. `pgrdf.copy_graph(src, dst)` — copies every row.
-2. `pgrdf.drop_graph(src, cascade => TRUE)` — removes the source.
-
-Both halves run in the **calling statement's transaction**, so a
-rollback unwinds both. Returns the count of triples moved
-(== `copy_graph`'s return value at step 1).
-
-::: tip Implementation note
-The W3C SPARQL 1.1 Update `MOVE` operation is semantically a
-metadata-only DETACH + rebind + ATTACH against the LIST
-partition. pgRDF ships the compose strategy: every row's
-`graph_id` column would need updating to satisfy a post-rebind
-LIST constraint check (itself a row scan), so a "true
-metadata-only swap" isn't a win on this schema. A constant-time
-partition-rebind path is a v0.6-FUTURE perf optimisation — the
-v0.5.0 compose strategy is correct and transactional today.
-:::
+- **The destination must be empty.** A destination that holds any
+  triples refuses with `55000` before anything is copied. An existing,
+  empty graph is fine: one you just created with `add_graph`, or one you
+  just cleared.
+- **By IRI, both graphs must exist.** An unknown source or destination
+  IRI refuses with `42704`.
+- **By id, a missing destination is created** and named
+  `urn:pgrdf:graph:<id>`. Moving from an id that has no graph returns
+  `0`.
+- **Inferred triples come along.** The destination's `materialization`
+  reads `unknown` in [`graph_inventory()`](/v0.6/graphs/#the-inventory)
+  until you run `materialize` on it.
+- **Locked graphs refuse** (`55P03`), whether the lock is on the source
+  or the destination.
+- The move copies rows, so its time grows with the size of the graph.
 
 ## Why you'd use it
 
-- **Project managers** — atomic snapshot promotion: stage a new
-  version into a scratch graph; `move_graph(scratch, prod)`
-  flips it into production in one statement.
-- **Data scientists** — final step of a staging → validate →
-  publish pipeline. The `move_graph` call commits with the rest
-  of the pipeline's transaction.
-- **Ontologists** — promote a working-copy graph to the
-  canonical IRI once its inferences and validations check out.
-- **Backend engineers** — single SQL call, well-defined error
-  surface, transactional semantics.
-- **Operators** — failure modes are bounded: dst-non-empty
-  guard runs **before** the copy starts, so a bad call costs O(1).
+- **Project managers** — promote a staged version into production in
+  one transaction.
+- **Data scientists** — the last step of a stage → validate → publish
+  pipeline, committed together with the rest of it.
+- **Ontologists** — promote a working copy to the canonical IRI once
+  its inferences and validation check out.
+- **Backend engineers** — one SQL call with a well-defined refusal for
+  the unsafe case (a destination that already holds data).
 
 ## Example
 
+Promote a staged ontology version into the production graph:
+
 ```sql
--- Setup: stage a new ontology version
-SELECT pgrdf.add_graph(900, 'http://example.org/ontology/v3.7-staging');
-SELECT pgrdf.parse_turtle('@prefix ex:<http://e.com/>. ex:X ex:Y ex:Z.', 900);
---  → 1
+SELECT pgrdf.add_graph('http://example.org/ontology');           -- production
+SELECT pgrdf.parse_turtle('
+@prefix ex: <http://example.org/> .
+ex:Widget ex:version "1" .
+', pgrdf.graph_id('http://example.org/ontology'));
+-- → 1
 
--- Drop the old production graph (idempotent if absent)
-SELECT pgrdf.drop_graph(100);
---  → 0   (or however many rows the old version held)
+SELECT pgrdf.add_graph('http://example.org/ontology/staging');
+SELECT pgrdf.parse_turtle('
+@prefix ex: <http://example.org/> .
+ex:Widget ex:version "2" .
+ex:Gadget ex:version "2" .
+', pgrdf.graph_id('http://example.org/ontology/staging'));
+-- → 2
 
--- Atomic relabel
+-- Moving into a graph that still holds data refuses:
+SELECT pgrdf.move_graph('http://example.org/ontology/staging', 'http://example.org/ontology');
+-- ERROR:  55000: move_graph: dst graph_id 1 already has data (1 rows); clear or drop it first
+
+-- Clear production (it keeps its id and IRI), then move, atomically:
 BEGIN;
-  SELECT pgrdf.move_graph(900, 100);
-  --  → 1
-  SELECT pgrdf.add_graph(100, 'http://example.org/ontology/v3.7');
+SELECT pgrdf.clear_graph('http://example.org/ontology');
+-- → 1
+SELECT pgrdf.move_graph('http://example.org/ontology/staging', 'http://example.org/ontology');
+-- → 2
 COMMIT;
 
--- Post-conditions
-SELECT pgrdf.count_quads(100);     -- → 1
-SELECT pgrdf.count_quads(900);     -- → 0 (partition gone)
-SELECT pgrdf.graph_id('http://example.org/ontology/v3.7-staging');
---  → NULL    (the source IRI binding was removed by drop_graph)
+SELECT pgrdf.count_quads(pgrdf.graph_id('http://example.org/ontology'));
+-- → 2
+SELECT pgrdf.graph_id('http://example.org/ontology/staging');
+-- → NULL   (the source graph is gone)
 ```
 
-## Stable error prefixes
+Clear the destination rather than dropping it: a dropped graph no
+longer exists, so a move to its IRI would refuse with `42704`.
 
-| Trigger | Prefix |
-|---|---|
-| `src == dst` | `move_graph: src and dst must differ (both = <N>)` |
-| `dst` partition already has data | `move_graph: dst graph_id <N> already has data (<M> rows); clear or drop it first` |
-| Negative id | `move_graph: graph_id must be >= 0` |
+## Refusals
 
-The dst-non-empty guard runs **before** invoking the inner
-`copy_graph`, so a bad call doesn't half-execute. An empty
-pre-existing dst partition (e.g. `add_graph(dst)` was called
-but nothing loaded) is fine — the copy step inserts into it.
+| SQLSTATE | When | Example message |
+|---|---|---|
+| `55000` | The destination already holds triples | `move_graph: dst graph_id 1 already has data (1 rows); clear or drop it first` |
+| `42704` | The source or destination IRI is not a known graph | `move_graph: unknown iri "http://example.org/nowhere"` |
+| `22023` | Source and destination are the same graph, or an id is negative | `move_graph: src and dst must differ (both = 2)` |
+| `55P03` | The source or destination is [locked](/v0.6/graphs/#locking-a-graph) | `pgrdf: graph 1 is locked (release review): move_graph (source) refused. Unlock with pgrdf.unlock_graph(1, '<reason>').` |
 
-## `_pgrdf_graphs` invalidation inherits the compose
-
-| Step | Effect on `_pgrdf_graphs` |
-|---|---|
-| `copy_graph(src, dst)` | Allocates the `dst` row with synthetic IRI `urn:pgrdf:graph:{dst}` if `dst` was unbound. Pre-existing IRI binding on `dst` is preserved. |
-| `drop_graph(src, cascade => TRUE)` | Removes the `src` row. |
-
-After `move_graph(src, dst)`:
-
-- `pgrdf.graph_iri(src)` → NULL.
-- `pgrdf.graph_iri(dst)` → the IRI it had before the move, or
-  the synthetic `urn:pgrdf:graph:{dst}` if newly created.
-
-## Tests
-
-- [`tests/regression/sql/91-move-graph.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/91-move-graph.sql)
-  — five invariants: happy path with row count, idempotent
-  absent-src, `src == dst` rejection, dst-has-data rejection,
-  negative-id rejection.
-- [`tests/regression/sql/92-lifecycle-end-to-end.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/92-lifecycle-end-to-end.sql)
-  — `move_graph` is a faithful compose of copy + drop.
+The full table is on [Errors and diagnostics](/v0.6/operations/errors).
 
 ## See also
 
-- [Lifecycle UDFs overview](/v0.6/storage/lifecycle).
-- [`copy_graph`](/v0.6/storage/copy-graph) — the row-copying half.
-- [`drop_graph`](/v0.6/storage/drop-graph) — the partition-removing half.
-- [`clear_graph`](/v0.6/storage/clear-graph) — pair with
-  `move_graph` when the dst already has data you want gone.
+- [Graph lifecycle](/v0.6/storage/lifecycle) — the four operations
+  side by side.
+- [`copy_graph`](/v0.6/storage/copy-graph) — copy without removing the
+  source.
+- [`clear_graph`](/v0.6/storage/clear-graph) — empty the destination
+  before a move.

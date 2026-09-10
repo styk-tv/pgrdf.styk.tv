@@ -1,61 +1,135 @@
-# `pgrdf.stats()` — operator observability
+---
+title: Counters and health
+description: pgrdf.stats() returns cumulative, server-wide counters for dashboards; last_call_stats() reports on your last query; version(), build_id() and extversion identify the running build.
+---
 
-> One UDF returns a JSONB snapshot of internal state: dictionary
-> cache size and hit rate, prepared-plan cache size, last-run
-> ingest stats, build metadata.
+# <span class="material-symbols-outlined">query_stats</span>Counters and health
 
-## What it does
+Three calls answer three different questions:
 
-`pgrdf.stats() → JSONB` is the stable health surface for pgRDF.
-The returned shape is locked by regression test
-[`82-stats-shape.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/82-stats-shape.sql),
-so downstream Prometheus exporters / pg_stat_statements pipelines
-/ dashboards can rely on the key set staying stable across
-patch releases.
+| Question | Call | Scope |
+|---|---|---|
+| Is the server healthy? | `pgrdf.stats()` | Cumulative, every session and database on the server |
+| Was my last query complete? | `pgrdf.last_call_stats()` | This session, the most recent `sparql` / `construct` / `describe` call |
+| Which build is running? | `pgrdf.version()`, `pgrdf.build_id()`, `extversion` | This server and database |
 
-## Why you'd use it
-
-- **Operators** — a single SQL call surfaces internal state.
-  Scrape it on an interval; build SLOs over the keys.
-- **Developers** — quick sanity check during local development
-  that the extension is wired correctly.
-
-## Example
+## `pgrdf.stats()`: instance counters
 
 ```sql
-SELECT pgrdf.stats();
+SELECT jsonb_pretty(pgrdf.stats());
 ```
 
 ```json
 {
-  "version":              "0.6.14",
-  "shmem_dict_cache": {
-    "size_entries":   12480,
-    "capacity":       65536,
-    "lookups_total":  189342,
-    "hits":           181004,
-    "misses":         8338,
-    "hit_rate":       0.9560
-  },
-  "plan_cache": {
-    "size_entries":   24,
-    "hits":           1842,
-    "misses":         24
-  },
-  "ingest_last": {
-    "triples":        48217,
-    "elapsed_ms":     812.4
-  }
+    "shmem_hits": 328,
+    "shmem_ready": true,
+    "shmem_slots": 16384,
+    "shmem_misses": 593,
+    "shmem_inserts": 540,
+    "plan_cache_hits": 77,
+    "shmem_evictions": 0,
+    "plan_cache_misses": 106,
+    "plan_cache_inserts": 106,
+    "plan_cache_local_size": 0,
+    "filter_clauses_dropped": 0,
+    "path_depth_truncations": 0
 }
 ```
 
-## Tests
+| Key | Meaning |
+|---|---|
+| `shmem_ready` | `true` when `pgrdf` is in `shared_preload_libraries` and the shared term cache is available. `false` means the preload is missing or the server wasn't restarted. |
+| `shmem_slots` | Capacity of the shared term cache. |
+| `shmem_hits`, `shmem_misses` | Term lookups made while loading data that the shared term cache could, or could not, answer. |
+| `shmem_inserts`, `shmem_evictions` | Terms added to, and evicted from, the shared term cache. |
+| `plan_cache_hits`, `plan_cache_misses` | SPARQL queries that reused a cached translation, or needed a new one, across all connections. See [Plan cache](/v0.6/operations/plan-cache). |
+| `plan_cache_inserts` | Translations added to plan caches, across all connections. |
+| `plan_cache_local_size` | Translations cached by **the connection you are asking from**. |
+| `filter_clauses_dropped`, `path_depth_truncations` | Running totals of the two completeness signals that `last_call_stats()` reports per query. |
 
-- [`tests/regression/sql/82-stats-shape.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/82-stats-shape.sql)
-  — JSONB key contract.
+How to read them:
+
+- Apart from `plan_cache_local_size`, the counters are shared by every
+  session and every database on the server, and they only grow. For
+  rates, take the difference between two readings.
+  `shmem_reset()` and `plan_cache_clear()` don't reset them.
+- The values are JSON numbers, so they cast straight to `numeric`.
+
+Hit ratios for a dashboard:
+
+```sql
+SELECT round((s->>'shmem_hits')::numeric
+             / nullif((s->>'shmem_hits')::numeric + (s->>'shmem_misses')::numeric, 0), 3) AS term_cache_hit_ratio,
+       round((s->>'plan_cache_hits')::numeric
+             / nullif((s->>'plan_cache_hits')::numeric + (s->>'plan_cache_misses')::numeric, 0), 3) AS plan_cache_hit_ratio
+  FROM pgrdf.stats() AS s;
+```
+
+A low term-cache ratio is normal while loading data with many new
+terms. Each new term is a miss the first time it is seen.
+
+One row per counter, the shape most SQL-based metrics exporters expect:
+
+```sql
+SELECT key AS metric, value::numeric AS value
+  FROM jsonb_each(pgrdf.stats())
+ WHERE jsonb_typeof(value) = 'number'
+ ORDER BY key;
+```
+
+```
+         metric         | value
+------------------------+-------
+ filter_clauses_dropped |     0
+ path_depth_truncations |     0
+ plan_cache_hits        |   518
+ plan_cache_inserts     |   301
+ …
+```
+
+## `last_call_stats()`: was my query complete?
+
+Right after a `sparql`, `construct` or `describe` call, in the same
+session:
+
+```sql
+SELECT pgrdf.last_call_stats();
+-- {"filter_clauses_dropped": 0, "path_depth_truncations": 0}
+```
+
+Both zero means the last call's answer was complete. The figures belong
+to your session, so other sessions can't change them. Don't use
+`stats()` for this question, because every other session moves those
+totals. The warning, the setting that turns truncation into an error,
+and a worked example are in
+[Was the answer complete?](/v0.6/operations/errors#was-the-answer-complete).
+
+## Which build is running?
+
+`stats()` carries no version information. Three values identify the
+build:
+
+```sql
+SELECT pgrdf.version(), pgrdf.build_id(),
+       (SELECT extversion FROM pg_extension WHERE extname = 'pgrdf');
+```
+
+```
+ version | build_id | extversion
+---------+----------+------------
+ 0.6.34  | v0.6.34  | 0.6.34
+```
+
+On an official release all three agree: `build_id()` shows the release
+tag. `extversion` behind `version()` means the database still needs
+`ALTER EXTENSION pgrdf UPDATE`. More in
+[What is this server running?](/v0.6/operations/errors#what-is-this-server-running).
+[`graph_manifest()`](/v0.6/identity/) records the same three values
+alongside a graph's digests, so an exported graph says which build
+produced it.
 
 ## See also
 
 - [Cache control](/v0.6/operations/cache-control).
-- [Prepared-plan cache](/v0.6/operations/plan-cache).
-- [Shared-memory dictionary cache](/v0.6/storage/shmem-cache).
+- [Plan cache](/v0.6/operations/plan-cache).
+- [Errors and diagnostics](/v0.6/operations/errors).

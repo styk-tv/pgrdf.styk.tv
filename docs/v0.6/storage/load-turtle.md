@@ -1,114 +1,134 @@
 ---
 title: Load Turtle from disk
-description: pgrdf.load_turtle reads a Turtle or N-Triples file off the server filesystem, parses it, dictionary-encodes every term, and inserts the quads — auto-selecting the staged loader for N-Triples on a preloaded server.
+description: pgrdf.load_turtle reads a Turtle or N-Triples file from the database server's filesystem into a graph; on a preloaded server it hands N-Triples files to the staged loader.
 ---
 
 # Load Turtle from disk
 
-> One UDF reads a `.ttl` / `.nt` file off the server filesystem, parses
-> it, dictionary-encodes every term, and inserts the resulting quads
-> in batches. On a preloaded server it auto-selects the native staged
-> loader for large N-Triples files.
+> One function reads a `.ttl` or `.nt` file from the **database
+> server's** filesystem into a graph and returns the number of triples
+> loaded.
 
 ## What it does
 
 `pgrdf.load_turtle(path TEXT, graph_id BIGINT, base_iri TEXT DEFAULT NULL, bulk_load BOOLEAN DEFAULT FALSE) → BIGINT`
 
-Reads the file at `path` (on the **Postgres server's** filesystem,
-not the client's), parses it, normalises every term through the
-dictionary, and inserts the quads into the partition for `graph_id`.
-Returns the count of triples loaded.
+Reads the file at `path`, parses it, turns every term into a dictionary
+id, and writes the triples into the graph.
 
-The optional **base IRI** resolves relative IRIs in the source
-document. Pass `NULL` (the default) when the file has no relative IRIs
-or sets its own `@base`.
+- **The path is on the database server**, not on your machine. The
+  server process must be able to read it. If the file is on the client,
+  read it in your application and pass the text to
+  [`parse_turtle`](/v0.6/storage/parse-turtle).
+- **It reads with the server's file permissions** and does not require
+  superuser: any role allowed to call it can load any RDF file the
+  server process can read. Revoke `EXECUTE` on the `load_turtle*`
+  functions from roles that shouldn't do that.
+- **`base_iri`** resolves relative IRIs such as `<alice>`. Leave it
+  `NULL` when the file uses only absolute IRIs or sets its own `@base`.
+- **Loading appends.** Loading the same file twice stores its triples
+  twice. To reload a graph, [clear it](/v0.6/storage/clear-graph) first.
+- **Errors refuse the whole load.** A syntax error names the line and
+  column and nothing is written. A missing file refuses with
+  `load_turtle: failed to open "/tmp/nope.ttl": No such file or directory (os error 2)`.
+- **A locked graph refuses** with `55P03`; see
+  [Locking a graph](/v0.6/graphs/#locking-a-graph).
 
-The optional trailing **`bulk_load`** flag opts into the parallel bulk
-loader on a fresh load — see [Bulk ingest](/v0.6/storage/bulk-ingest).
+## Which loader runs
 
-## Format-aware dispatch (new in v0.6)
+- **Turtle** (prefixes, multi-line statements) always goes through the
+  standard parser. A `NOTICE` says so:
 
-On a server where pgRDF is in `shared_preload_libraries`,
-`load_turtle` **automatically selects the native
-[staged loader](/v0.6/storage/staged-loader)** when all of the
-following hold:
+  ```
+  NOTICE:  pgrdf.load_turtle: input is Turtle (prefixed/multi-line); using the full parser.
+           For the faster staged loader, supply N-Triples (one bare-term statement per line)
+           with pgrdf preloaded
+  ```
 
-1. pgRDF is preloaded, **and**
-2. the input file sniffs as **N-Triples** (a conservative classifier
-   reads the head of the file), **and**
-3. no `base_iri` is supplied.
+- **N-Triples**, on a server with pgRDF in `shared_preload_libraries`
+  and no `base_iri` given, is handed to the
+  [staged loader](/v0.6/storage/staged-loader). The staged loader only
+  takes a database into which nothing has been loaded yet; otherwise the
+  standard parser loads the file. On a small 4-core machine, a
+  300,000-line N-Triples file took about 3 seconds through the staged
+  route and about 41 seconds through the standard parser.
+- [`load_turtle_verbose`](/v0.6/storage/verbose-stats) loads through
+  the standard parser (or the bulk path with `bulk_load => true`) and
+  names the path it used in its report.
 
-This is the materially faster path on large files. A **Turtle file
-always uses the full parser** — the staged path parses N-Triples only,
-so a Turtle document is never routed to it and there is no silent
-line-skipping or data loss. When the input is Turtle on a preloaded
-server, a `NOTICE` recommends N-Triples + preload to unlock the staged
-path. On a server without the preload, `load_turtle` always uses the
-in-process parser.
+For very large loads, call the staged loader directly: its report
+confirms the load and its timings.
+
+## `bulk_load => true`
+
+The trailing flag opts into the parallel bulk path: N-Triples only, for
+a first load into an empty database. See
+[Bulk ingest](/v0.6/storage/bulk-ingest).
+
+::: warning Leave bulk_load off for Turtle
+On a Turtle file with prefixes or multi-line statements,
+`bulk_load => true` loads **zero triples without an error**: every line
+is skipped as unreadable. Use it only on N-Triples, and check
+`parse_skipped` in the [verbose report](/v0.6/storage/verbose-stats)
+when you do.
+:::
 
 ## Why you'd use it
 
-- **Project managers** — stop scoping custom ETL for RDF. The entire
-  FOAF / PROV-O / DCAT / SOSA / SHACL / OWL ontology set parses with
-  one SQL statement; a billion-scale N-Triples dump loads through the
-  same front door.
+- **Project managers** — no custom ETL for RDF. Standard ontologies
+  load with one SQL statement, and a billion-scale N-Triples dump goes
+  through the same front door.
 - **Data scientists** — load production graphs into a real PostgreSQL
   instance without leaving SQL.
-- **Ontologists** — ingest the canonical Turtle releases of any W3C
-  ontology without per-vocabulary tooling.
+- **Ontologists** — ingest the published Turtle files of W3C and other
+  vocabularies without per-vocabulary tooling.
 
 ## Example
 
-```sql
--- Allocate a partition for graph 100.
-SELECT pgrdf.add_graph(100);
+Put a file where the server can read it. With the Docker container
+from [Install](/v0.6/operations/install):
 
--- Load FOAF (Turtle) — full parser, returns the triple count.
-SELECT pgrdf.load_turtle('/fixtures/ontologies/foaf.ttl', 100);
---  → 631
+```sh
+cat > people.ttl <<'EOF'
+@prefix ex:   <http://example.org/> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
 
--- Load with an explicit base IRI for relative-IRI resolution.
-SELECT pgrdf.load_turtle(
-  '/fixtures/ontologies/prov.ttl', 200,
-  'http://www.w3.org/ns/prov#');
---  → 1789
+ex:alice a foaf:Person ;
+    foaf:name "Alice" ;
+    foaf:knows ex:bob .
 
--- On a preloaded server, a large .nt file auto-routes to the
--- staged loader (no base_iri, sniffs as N-Triples).
-SELECT pgrdf.load_turtle('/data/wikidata-truthy.nt', 300);
+ex:bob a foaf:Person ;
+    foaf:name "Bob" .
+EOF
+docker cp people.ttl pgrdf:/tmp/people.ttl
 ```
 
-For fast end-to-end profiling of an ingest run, use
-[`pgrdf.load_turtle_verbose`](/v0.6/storage/verbose-stats) — same
-loader, JSONB report instead of an integer.
+Then load it:
 
-## How it works
+```sql
+SELECT pgrdf.add_graph('http://example.org/people');
+SELECT pgrdf.load_turtle('/tmp/people.ttl', pgrdf.graph_id('http://example.org/people'));
+-- NOTICE:  pgrdf.load_turtle: input is Turtle (prefixed/multi-line); using the full parser. …
+--  → 5
+```
 
-The in-process loader streams Turtle through
-[`oxttl`](https://crates.io/crates/oxttl), interns terms via the
-[shared-memory dictionary cache](/v0.6/storage/shmem-cache), and
-flushes quads in batches using a prepared `INSERT` statement
-([bulk ingest](/v0.6/storage/bulk-ingest)). For large N-Triples loads,
-the staged path takes over — a native, multi-backend, commit-per-phase
-pipeline ([staged loader](/v0.6/storage/staged-loader)). The full
-pipeline is described in
-[`docs/02-storage.md`](https://github.com/styk-tv/pgRDF/blob/main/docs/02-storage.md).
+A file with relative IRIs (`<alice> <knows> <bob> .`) needs a base:
 
-## Tests
+```sql
+SELECT pgrdf.load_turtle('/tmp/relative.ttl',
+                         pgrdf.graph_id('http://example.org/people'),
+                         'http://example.org/');
+--  → 1   (stored as http://example.org/alice, …)
+```
 
-- [`tests/regression/sql/20-load-turtle.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/20-load-turtle.sql)
-  — happy-path ingest contract.
-- [`tests/regression/sql/81-error-paths.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/81-error-paths.sql)
-  — locks the `load_turtle: failed to open` error prefix.
-- [`tests/perf/smoke-ontologies.sh`](https://github.com/styk-tv/pgRDF/blob/main/tests/perf/smoke-ontologies.sh)
-  — 24 well-known ontologies → 17,134 triples, locked counts in
-  [`smoke-ontologies.expected.tsv`](https://github.com/styk-tv/pgRDF/blob/main/tests/perf/smoke-ontologies.expected.tsv).
+Without the base it refuses with a parse error
+(`No scheme found in an absolute IRI`).
 
 ## See also
 
-- [Native staged bulk loader](/v0.6/storage/staged-loader) — the path
-  `load_turtle` auto-selects for large N-Triples files.
+- [Native staged bulk loader](/v0.6/storage/staged-loader) — where
+  N-Triples files go on a preloaded server.
 - [Bulk ingest](/v0.6/storage/bulk-ingest) — the full loader family.
-- [Inline Turtle ingest](/v0.6/storage/parse-turtle) — for fixture
-  data and orchestrated loads where the source is a string, not a file.
+- [Inline Turtle ingest](/v0.6/storage/parse-turtle) — when the data is
+  a string, not a file on the server.
 - [Verbose ingest statistics](/v0.6/storage/verbose-stats).

@@ -1,63 +1,179 @@
 ---
-title: Carve — the slicing verb (roadmap)
-description: Carve cuts a query-defined slice out of a large source graph into a fresh, small graph with its own compact dictionary — so single-threaded reasoning runs over a right-sized graph. Carve is on the roadmap (C1/C2, v0.6.15–v0.6.16), not shipped in v0.6.14.
+title: Carve — the slicing verb
+description: Carve copies part of a graph into another graph — every triple that uses one predicate, or the neighbourhood of some seed nodes within max_hops steps. Backed by pgrdf.carve_graph. Use it to cut a right-sized slice out of a large source, then reason over and validate the slice.
 ---
 
-# <span class="material-symbols-outlined icon-orange">content_copy</span>Carve <span class="material-symbols-outlined icon-orange">rocket_launch</span>
+# <span class="material-symbols-outlined icon-blue">content_copy</span>Carve
 
-> Cut a **query-defined slice** out of a large source graph into a
-> fresh, small graph — so [Reason](/v0.6/process/reason) and
-> [Validate](/v0.6/process/validate) run over a graph **sized to your
-> hardware** instead of the whole source.
+> Copy a **right-sized slice** of a large graph into a graph of its
+> own, so [Reason](/v0.6/process/reason) and
+> [Validate](/v0.6/process/validate) run over a graph that fits your
+> hardware instead of the whole source.
 
-::: warning Roadmap — not shipped in v0.6.14
-Carve is the headline of the carving line on the
-[Roadmap](/v0.6/roadmap/): **C1 — carve by query (v0.6.15)** and
-**C2 — re-encode into a fresh small dictionary (v0.6.16)**. The
-one-call `carve_graph` verb is the target; it is **not yet a shipped
-UDF**. The manual approximation below works on v0.6.14 today.
-:::
-
-## What it will do
-
-Carve resolves a SPARQL query into the set of quads it touches, copies
-just those quads into a new `graph_id`, and **re-encodes them against a
-fresh, small dictionary** (C2) so the working set shrinks from the full
-source dictionary to just the slice. The carved graph is then
-[Sealed](/v0.6/process/seal) with its own [hexastore](/v0.6/storage/hexastore)
-and is small enough to reason over on ordinary hardware.
-
-## The manual approximation today (v0.6.14)
-
-Until the one-call verb ships, you can approximate Carve with shipped
-primitives: select the slice with [`pgrdf.construct`](/v0.6/query/construct),
-write it out, and reload it into a fresh graph with the
-[staged loader](/v0.6/storage/staged-loader):
+## How you run it
 
 ```sql
--- 1. CONSTRUCT the slice you need to reason over
-SELECT pgrdf.construct(
-  'PREFIX ex: <http://example.com/>
-   CONSTRUCT { ?s ?p ?o }
-   WHERE { ex:SoftwareEngineering (ex:related|^ex:related){1,2} ?s . ?s ?p ?o }');
-
--- 2. reload that slice into a fresh graph (its own small dictionary)
-SELECT pgrdf.add_graph(900);
-SELECT pgrdf.load_turtle_staged_run('/tmp/slice.nt', 900, 0);
+pgrdf.carve_graph(src BIGINT, predicate TEXT, dst BIGINT)                          → BIGINT
+pgrdf.carve_graph(src BIGINT, seeds TEXT[], dst BIGINT, max_hops INT DEFAULT 1)    → BIGINT
 ```
 
-The shipped verb will fold those steps into one call and re-encode in
-place — see [C1/C2 on the roadmap](/v0.6/roadmap/).
+Both forms copy triples from `src` into `dst` and return the number
+copied. The source is not changed.
 
-## Where it will sit in a chain
+- **By predicate**: every triple whose predicate is `predicate`.
+- **By neighbourhood**: every triple within `max_hops` steps of the
+  `seeds`, following triples in either direction.
 
-**After [Import](/v0.6/process/import) + [Seal](/v0.6/process/seal) of
-the full graph; before [Unload](/v0.6/process/unload) and
-[Reason](/v0.6/process/reason).** Carve is the pivot of the
-[scale-meets-hardware pattern](/v0.6/process/pattern-carve).
+## A worked example
+
+A small catalogue: a class hierarchy, three engineers, two projects.
+
+```sql
+SELECT pgrdf.add_graph('http://example.org/catalogue');   -- → 1
+SELECT pgrdf.parse_turtle('
+@prefix ex:   <http://example.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:Engineer rdfs:subClassOf ex:Person .
+ex:Person   rdfs:subClassOf ex:Agent .
+
+ex:alice a ex:Engineer ; ex:name "Alice" ; ex:worksOn ex:apollo .
+ex:bob   a ex:Engineer ; ex:name "Bob"   ; ex:worksOn ex:apollo .
+ex:carol a ex:Engineer ; ex:name "Carol" ; ex:worksOn ex:zeus .
+ex:apollo ex:partOf ex:space .
+ex:zeus   ex:partOf ex:olympus .
+', pgrdf.graph_id('http://example.org/catalogue'));      -- → 13
+```
+
+### By predicate
+
+Carve out the class hierarchy:
+
+```sql
+SELECT pgrdf.add_graph('http://example.org/schema');
+SELECT pgrdf.carve_graph(
+  pgrdf.graph_id('http://example.org/catalogue'),
+  'http://www.w3.org/2000/01/rdf-schema#subClassOf',
+  pgrdf.graph_id('http://example.org/schema'));
+-- → 2
+
+SELECT * FROM pgrdf.export_graph(pgrdf.graph_id('http://example.org/schema'));
+-- <http://example.org/Engineer> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <http://example.org/Person> .
+-- <http://example.org/Person> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <http://example.org/Agent> .
+```
+
+### By neighbourhood
+
+Carve everything within one step of alice:
+
+```sql
+SELECT pgrdf.add_graph('http://example.org/alice-1hop');
+SELECT pgrdf.carve_graph(
+  pgrdf.graph_id('http://example.org/catalogue'),
+  ARRAY['http://example.org/alice'],
+  pgrdf.graph_id('http://example.org/alice-1hop'));
+-- NOTICE:  carve_graph: neighbourhood continues beyond max_hops=1 — 4 adjacent node(s)
+--          were not expanded; the slice is the requested 1-hop ball, not a closed
+--          component (raise max_hops to widen)
+-- → 8
+
+SELECT * FROM pgrdf.export_graph(pgrdf.graph_id('http://example.org/alice-1hop'));
+-- <http://example.org/Engineer> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <http://example.org/Person> .
+-- <http://example.org/alice> <http://example.org/name> "Alice" .
+-- <http://example.org/alice> <http://example.org/worksOn> <http://example.org/apollo> .
+-- <http://example.org/alice> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Engineer> .
+-- <http://example.org/apollo> <http://example.org/partOf> <http://example.org/space> .
+-- <http://example.org/bob> <http://example.org/worksOn> <http://example.org/apollo> .
+-- <http://example.org/bob> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Engineer> .
+-- <http://example.org/carol> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Engineer> .
+```
+
+Read the result like this:
+
+- **alice's own triples**, plus every triple that touches a node one
+  step away: `ex:Engineer` and `ex:apollo`.
+- **The NOTICE** says the slice stopped at the hop limit rather than at
+  the edge of the data. Raise `max_hops` to widen it. With
+  `max_hops => 5`, this slice takes all 13 triples and there is no
+  NOTICE.
+- **Busy nodes pull in a lot.** `ex:Engineer` is one step from alice,
+  so every engineer's `rdf:type` triple comes along, carol's included.
+  In a large graph a popular class can pull in many triples at one
+  hop.
+- **Predicates are not nodes.** The walk goes from node to node along
+  triples. An axiom *about* a property, such as
+  `ex:manages owl:inverseOf ex:reportsTo`, is not reached through
+  `ex:manages` being used as a predicate. Carve such axioms by
+  predicate as well; the
+  [carve pattern](/v0.6/process/pattern-carve) shows how.
+
+## The destination
+
+- **Create it first** with `add_graph(iri)`, then pass
+  `graph_id(iri)`. That gives the slice a name you can query with
+  `GRAPH <iri>`.
+- **The id form creates a missing destination.** Passing a plain id
+  for a graph that doesn't exist creates it, named
+  `urn:pgrdf:graph:<id>`:
+
+  ```sql
+  SELECT pgrdf.carve_graph(pgrdf.graph_id('http://example.org/catalogue'),
+                           'http://example.org/partOf', 50);            -- → 2
+  SELECT graph_id, iri, asserted FROM pgrdf.graph_inventory() WHERE graph_id = 50;
+  --  graph_id |        iri         | asserted
+  -- ----------+--------------------+----------
+  --        50 | urn:pgrdf:graph:50 |        2
+  ```
+
+- **Carve appends.** Carving into a graph that already holds triples
+  adds to it, and a triple already there is stored a second time.
+  Carving the schema again above leaves `schema` with 4 triples, not
+  2. Carve each slice into a fresh, empty graph.
+- **Watch for NULL.** `graph_id('…')` returns `NULL` for an IRI that
+  doesn't exist, and `carve_graph` given a `NULL` argument returns
+  `NULL` without copying anything.
+- **Source and destination must differ** (`22023`).
+- **A locked destination refuses** with SQLSTATE `55P03`. A locked
+  source is fine: carving only reads it.
+
+  ```sql
+  SELECT pgrdf.lock_graph(pgrdf.graph_id('http://example.org/schema'), 'published');
+  SELECT pgrdf.carve_graph(pgrdf.graph_id('http://example.org/catalogue'),
+    'http://www.w3.org/2000/01/rdf-schema#subClassOf', pgrdf.graph_id('http://example.org/schema'));
+  -- ERROR:  55P03: pgrdf: graph 2 is locked (published): carve_graph (destination) refused.
+  --         Unlock with pgrdf.unlock_graph(2, '<reason>').
+  ```
+
+- **Inferred triples come along.** If the source has been
+  materialized, the inferred triples inside the slice are copied too,
+  and the slice's inventory shows `materialization = unknown`. Run
+  `materialize` on the slice to derive them for the slice itself.
+
+## Typical use
+
+Load the full source, carve the part you care about into a new graph,
+then work on the slice:
+
+```sql
+SELECT pgrdf.add_graph('http://example.org/slice');
+SELECT pgrdf.carve_graph(pgrdf.graph_id('http://example.org/catalogue'),
+                         ARRAY['http://example.org/apollo'],
+                         pgrdf.graph_id('http://example.org/slice'), 3);
+SELECT pgrdf.materialize(pgrdf.graph_id('http://example.org/slice'));
+```
+
+The [Ingest → Carve → Reason](/v0.6/process/pattern-carve) pattern
+walks through this end to end.
+
+## Where it sits in a chain
+
+**After [Import](/v0.6/process/import)** (and optionally
+[Seal](/v0.6/process/seal) of the source), **before
+[Reason](/v0.6/process/reason)**. Once the slice is done, the source
+can be [unloaded](/v0.6/process/unload).
 
 ## See also
 
-- [Roadmap](/v0.6/roadmap/) — C1/C2/C3, the carving line toward v0.7.0.
+- [Carving out a subgraph](/v0.6/graphs/#carving-out-a-subgraph) — carve alongside the other graph operations.
 - [Pattern: Ingest → Carve → Reason](/v0.6/process/pattern-carve) — the full chain.
-- [Hexastore + dictionary](/v0.6/storage/hexastore) — the per-graph index reorganization (C3) a carved graph unlocks.
+- [Unload](/v0.6/process/unload) — remove the source once you have your slice.

@@ -1,6 +1,6 @@
 ---
 title: Introduction
-description: pgRDF — PostgreSQL extension for RDF, SPARQL, SHACL and OWL 2 RL reasoning. The four engines, who it's for, how it differs from a separate triplestore, and the native staged bulk loader that ingests the full 8.2-billion-triple Wikidata graph. The complete v0.6.14 capability surface.
+description: pgRDF — RDF, SPARQL, SHACL and OWL reasoning inside PostgreSQL 18. Load, query, reason over, validate, lock and fingerprint knowledge graphs with SQL functions, from any PostgreSQL client.
 ---
 
 # Introduction
@@ -9,14 +9,12 @@ description: pgRDF — PostgreSQL extension for RDF, SPARQL, SHACL and OWL 2 RL 
 <div class="glance-text">
 
 ::: info At a glance
-**pgRDF** · Semantic web inside PostgreSQL ·
+**pgRDF** · RDF, SPARQL, SHACL and OWL reasoning inside PostgreSQL ·
 License **MIT** ·
-Postgres **14 · 15 · 16 · 17** ·
-Latest release [**v0.6.14**](https://github.com/styk-tv/pgRDF/releases/tag/v0.6.14) — the native [staged bulk loader](/v0.6/storage/staged-loader) (full 8.2-billion-triple Wikidata `truthy` graph in a single instance) on top of the complete four-pillar surface: SPARQL SELECT/ASK/[CONSTRUCT](/v0.6/query/construct)/DESCRIBE + [property paths](/v0.6/query/property-paths) + full UPDATE, OWL 2 RL **and** RDFS [materialization](/v0.6/inference/), [SHACL Core](/v0.6/validation/) 25/25 ·
-[GitHub releases](https://github.com/styk-tv/pgRDF/releases) ·
-anonymous [OCI bundle](/v0.6/operations/install) ·
-[GitHub](https://github.com/styk-tv/pgRDF) ·
-[Install →](/v0.6/operations/install)
+PostgreSQL **18** ·
+Latest release [**v0.6.34**](https://github.com/styk-tv/pgRDF/releases/tag/v0.6.34) ·
+[Install →](/v0.6/operations/install) ·
+[Ten-minute tour →](/v0.6/tour)
 :::
 
 </div>
@@ -27,144 +25,118 @@ anonymous [OCI bundle](/v0.6/operations/install) ·
 </div>
 </div>
 
-**pgRDF** is a PostgreSQL extension that turns your Postgres
-database into a high-performance semantic-web platform. Written
-in Rust on top of [`pgrx`](https://github.com/pgcentralfoundation/pgrx),
-it provides four engines under one extension surface:
+**pgRDF** is a PostgreSQL extension, written in Rust, that turns your
+database into a knowledge-graph engine. With it you can:
 
-| Engine | What it does | Entry-point UDFs |
-|---|---|---|
-| **Storage** | Dictionary-encoded triples in LIST-partitioned tables with SPO / POS / OSP covering indexes. Turtle, TriG, and N-Quads ingest — plus the native staged bulk loader for graphs that won't fit a single transaction. | [`pgrdf.load_turtle`](/v0.6/storage/load-turtle), [`pgrdf.load_turtle_staged_run`](/v0.6/storage/staged-loader), [`pgrdf.parse_turtle`](/v0.6/storage/parse-turtle), [`pgrdf.parse_trig`](/v0.6/storage/parse-turtle), [`pgrdf.parse_nquads`](/v0.6/storage/parse-turtle), [`pgrdf.add_graph`](/v0.6/storage/named-graphs) |
-| **SPARQL** | SPARQL 1.1 SELECT / ASK / CONSTRUCT / DESCRIBE + full UPDATE + property paths — parsed via `spargebra`, translated to dynamic SQL, executed with a per-backend plan cache. | [`pgrdf.sparql`](/v0.6/query/), [`pgrdf.construct`](/v0.6/query/construct), [`pgrdf.describe`](/v0.6/query/), [`pgrdf.sparql_parse`](/v0.6/query/sparql-parse) |
-| **Inference** | OWL 2 RL **and** RDFS forward-chaining via the [`reasonable`](https://github.com/gtfierro/reasonable) reasoner. Writes inferences back as queryable rows. | [`pgrdf.materialize`](/v0.6/inference/) |
-| **Validation** | Native SHACL Core (W3C SHACL Core 25/25) via the [rudof project's](https://github.com/rudof-project/rudof) `shacl` crate. Returns a W3C `sh:ValidationReport`-shape JSONB document. | [`pgrdf.validate`](/v0.6/validation/) |
+- load RDF;
+- query and update it with SPARQL 1.1;
+- reason over it with OWL 2 RL or RDFS;
+- validate it with SHACL;
+- lock, fingerprint and export it.
 
-All four engines run **inside Postgres**. There's no separate
-service, no second deployment surface, no extra protocol. Every
-operation is addressable from any Postgres client (psql,
-psycopg, sqlx, pgx, postgres.js — anything that speaks the
-Postgres wire protocol).
+Every operation is a SQL function call, so any PostgreSQL client
+already works with it.
 
 ```sql
--- One-time install
 CREATE EXTENSION pgrdf;
 
--- Load any Turtle file from the server filesystem
-SELECT pgrdf.load_turtle('/fixtures/ontologies/foaf.ttl', 100);
---  → 631
+SELECT pgrdf.add_graph('http://example.org/people');
 
--- Query with SPARQL
-SELECT * FROM pgrdf.sparql(
-  'PREFIX foaf: <http://xmlns.com/foaf/0.1/>
-   SELECT ?s ?n WHERE { ?s foaf:name ?n }');
+SELECT pgrdf.parse_turtle($$
+  @prefix ex:   <http://example.org/> .
+  @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+  ex:alice foaf:name "Alice" ; foaf:knows ex:bob .
+  ex:bob   foaf:name "Bob" .
+$$, pgrdf.graph_id('http://example.org/people'));
 
--- Materialize OWL 2 RL inferences
-SELECT pgrdf.materialize(100);
---  → {"base_triples": 631, "inferred_triples_written": 1842, ...}
-
--- Validate against SHACL shapes
-SELECT pgrdf.validate(100, 200);
---  → {"conforms": true, "results": []}
+SELECT * FROM pgrdf.sparql($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  SELECT ?who ?friend WHERE { ?a foaf:name ?who ; foaf:knows ?b . ?b foaf:name ?friend }
+$$);
+--  {"who": "Alice", "friend": "Bob"}
 ```
 
-This documentation describes the **v0.6.14 release** — the
-complete, coherent four-pillar capability set plus the v0.6
-native staged bulk loader. Every feature on this site is shipped,
-tagged, and exercised by the test bar (**294 pgrx + 93 pg_regress
-+ 51 W3C-SPARQL + 25 W3C SHACL Core + 3 LUBM**). The remaining
-backlog is the graph-carving work tracked across the v0.6.n line
-toward the [v0.7.0 graduation](/v0.6/roadmap/); two SPARQL items are
-*documented upstream gates* (not pgRDF defects) — see
-[the SPARQL forward edge](/v0.6/query/roadmap).
+## Try it in two minutes
 
-## Ingest at scale, reason on a slice
+With Docker and nothing else, run the extension in a stock
+`postgres:18` container:
 
-v0.6 adds a native, multi-backend **[staged bulk loader](/v0.6/storage/staged-loader)**:
-a background-worker pipeline (STAGE → DICT → RESOLVE → INDEX) that
-**commits per phase** and is resumable on failure. It ingests the
-**full 8.2-billion-triple Wikidata `truthy` graph** into a single
-PostgreSQL instance — **4 h 53 m at 466 K triples per second** on a
-128-vCPU box, dictionary-encoded with a complete SPO/POS/OSP
-hexastore, and it self-tunes down to ordinary hardware so the same
-load runs out-of-the-box on stock PostgreSQL. See [Scale & benchmarks](/v0.6/scale/).
+```sh
+VER=0.6.34
+ARCH=$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
+curl -fsSL https://github.com/styk-tv/pgRDF/releases/download/v$VER/pgrdf-$VER-pg18-glibc-$ARCH.tar.gz | tar -xz
 
-This frames the **operating model**: ingest is parallel and scales
-with the box, but reasoning is single-threaded — so you reason over
-a right-sized graph carved to fit your hardware, not the entire
-source graph. The composable verb chains that make this work
-(import → seal → carve → reason → validate → query) are described
-in [Processes & flows](/v0.6/process/).
+docker create --name pgrdf -e POSTGRES_PASSWORD=pgrdf -p 5432:5432 \
+  postgres:18 -c shared_preload_libraries=pgrdf
+docker cp pgrdf-$VER-pg18-glibc-$ARCH/lib/pgrdf.so       pgrdf:/usr/lib/postgresql/18/lib/
+docker cp pgrdf-$VER-pg18-glibc-$ARCH/share/extension/.  pgrdf:/usr/share/postgresql/18/extension/
+docker start pgrdf
 
-## Why pgRDF, not a separate triplestore?
+until docker exec pgrdf pg_isready -h localhost -U postgres -q; do sleep 1; done
+docker exec -it pgrdf psql -U postgres -c 'CREATE EXTENSION pgrdf'
+docker exec -it pgrdf psql -U postgres
+```
 
-Knowledge graphs are usually deployed as a **second database**
-alongside Postgres — with their own backups, IAM, observability,
-SLOs, and operator burden. Application code glues two systems
-together over the wire.
+Then follow the **[ten-minute tour](/v0.6/tour)**. Other routes (your
+own image, an existing server, Kubernetes, the signed OCI bundle) are
+on the [install](/v0.6/operations/install) page.
 
-pgRDF takes a different view:
+## What's inside
 
-| Concern | Separate triplestore | pgRDF |
+| | What you get | Start here |
 |---|---|---|
-| Where the graph lives | Second process tree | Inside Postgres |
-| Connection pool | New | Reuses your existing pool |
-| Backup / WAL / PITR | Bespoke | Inherited from Postgres |
-| IAM, auth, TLS | Bespoke | Inherited from Postgres |
-| Multi-tenancy | Bespoke | LIST partitions per `graph_id` |
-| Composition with SQL | Bridge layer | Native — SPARQL is a set-returning SQL function |
-| Monitoring | Extra agent | Standard Postgres tooling + `pgrdf.stats()` |
-| Install footprint | Cluster, operator, CRD | Three files bind-mounted onto a stock PG image |
+| <span class="material-symbols-outlined">storage</span> **Load** | Turtle, N-Triples, TriG, N-Quads, from SQL strings or server files; parallel loaders for very large N-Triples dumps | [Storage](/v0.6/storage/) |
+| <span class="material-symbols-outlined">search</span> **Query** | SPARQL 1.1 `SELECT` / `ASK` / `CONSTRUCT` / `DESCRIBE`, aggregates, property paths, named graphs, full UPDATE; results are JSONB rows you can join with any table | [Query](/v0.6/query/) |
+| <span class="material-symbols-outlined">psychology</span> **Reason** | OWL 2 RL or RDFS materialization, stored beside your data, with a freshness flag | [Inference](/v0.6/inference/) |
+| <span class="material-symbols-outlined">fact_check</span> **Validate** | W3C SHACL Core (25/25 on the conformance suite) plus SHACL-SPARQL, with the report as JSONB | [Validation](/v0.6/validation/) |
+| <span class="material-symbols-outlined">account_tree</span> **Manage graphs** | Inventory, copy / move / clear / drop, carving by predicate or neighbourhood, write locks, integrity checks | [Graphs](/v0.6/graphs/) |
+| <span class="material-symbols-outlined">verified</span> **Identity and export** | Canonical graph digests (W3C RDFC-1.0), canonical N-Triples export, a manifest anyone can verify offline | [Identity](/v0.6/identity/) |
+| <span class="material-symbols-outlined">settings</span> **Operate** | Standard SQLSTATE error codes, per-query completeness, settings, capability listing, statistics | [Errors and diagnostics](/v0.6/operations/errors) |
 
-You also get the four standard semantic-web operations —
-load Turtle, SPARQL query, OWL 2 RL materialize, SHACL
-validate — first-class.
+## Why inside PostgreSQL
 
-## Audience
+| | A separate triple store | pgRDF |
+|---|---|---|
+| Where the graph lives | Another server to run | In your PostgreSQL database |
+| Backups, replication, point-in-time recovery | Its own tooling | PostgreSQL's |
+| Users, roles, TLS | Its own | PostgreSQL's |
+| Combining graph and relational data | Export, sync, glue code | One SQL query |
+| Transactions | Separate | Graph changes commit or roll back with the rest of your transaction |
 
-This site is the user-facing documentation. It assumes you know
-SQL and at least the basics of RDF, SPARQL, OWL, and SHACL —
-but not all four. Each pillar's documentation can be read
-independently.
+## Who it's for
 
 <div class="icon-bullets">
 
-- <span class="material-symbols-outlined">groups</span> **Project managers** — start with [The four pillars](/v0.6/pillars) to scope what pgRDF can absorb from your backlog.
-- <span class="material-symbols-outlined">query_stats</span> **Data scientists** — start with [Storage](/v0.6/storage/) and [SPARQL queries](/v0.6/query/) to see how you'd join graph data against your existing SQL tables.
-- <span class="material-symbols-outlined">school</span> **Ontologists** — start with [Inference](/v0.6/inference/) and [Validation](/v0.6/validation/) to see which slice of OWL 2 RL and SHACL Core runs at the storage layer.
-- <span class="material-symbols-outlined">code</span> **Backend engineers** — start with [Compose with regular SQL](/v0.6/operations/sql-composition) to see how to call pgRDF from your existing connection pool.
-- <span class="material-symbols-outlined">settings</span> **Operators** — start with [Drop-in install](/v0.6/operations/install), [`pgrdf.stats()`](/v0.6/operations/stats), and [Scale & benchmarks](/v0.6/scale/).
+- <span class="material-symbols-outlined">code</span> **Application developers**: start with the [tour](/v0.6/tour) and the client guides for [Python](/v0.6/clients/python), [Node.js](/v0.6/clients/typescript), [Go](/v0.6/clients/go) and [Rust](/v0.6/clients/rust).
+- <span class="material-symbols-outlined">query_stats</span> **Data engineers**: see [loading](/v0.6/storage/), [SPARQL](/v0.6/query/) and [combining with SQL](/v0.6/operations/sql-composition).
+- <span class="material-symbols-outlined">school</span> **Ontologists**: see [reasoning](/v0.6/inference/) and [validation](/v0.6/validation/).
+- <span class="material-symbols-outlined">settings</span> **Operators**: see [install](/v0.6/operations/install), [errors and diagnostics](/v0.6/operations/errors) and [scale](/v0.6/scale/).
+- <span class="material-symbols-outlined">build</span> **Contributors**: see the [internals](/v0.6/internals/).
 
 </div>
 
-## Where this content comes from
+## Scale
 
-This site is the published companion to pgRDF's engineering specs —
-most directly
-[`SPEC.pgRDF.LLD.v0.6.14.md`](https://github.com/styk-tv/pgRDF/blob/main/specs/SPEC.pgRDF.LLD.v0.6.14.md),
-the as-built low-level design. Each page is grounded in the shipped
-v0.6.14 source and cites the test fixture in
-[`styk-tv/pgRDF/tests/`](https://github.com/styk-tv/pgRDF/tree/main/tests)
-that pins the contract — every feature is exercised by that test
-in CI. The whole v0.6.14 surface is callable on `main`
-today. The forward backlog — graph carving, per-graph index
-reorganization, RDF 1.2 triple terms, a native SHACL-SPARQL engine,
-federated `SERVICE`, incremental materialisation — is tracked in
-[`SPEC.pgRDF.LLD.v0.6-FUTURE.md`](https://github.com/styk-tv/pgRDF/blob/main/specs/SPEC.pgRDF.LLD.v0.6-FUTURE.md)
-and on the [Roadmap](/v0.6/roadmap/); two of those depend on upstream
-crates that haven't shipped the required surface yet — they're
-*documented upstream gates*, not missing pgRDF features.
+The same extension runs a few triples in a container and very large
+graphs on one server:
+
+- a complete **Wikidata "truthy" dump, 8.2 billion triples**, loaded
+  into a single instance;
+- the full load → reason → query pipeline at **LUBM-500**, ending in a
+  112-million-quad materialized closure.
+
+See [Scale and benchmarks](/v0.6/scale/).
 
 ## Get the bits
 
-- **Releases** — <https://github.com/styk-tv/pgRDF/releases/tag/v0.6.14> — the v0.6.14 release ships per-PG binary tarballs (pg14–17 × amd64/arm64) plus `SHA256SUMS`, and is marked **Latest**.
-- **OCI bundle** — `ghcr.io/styk-tv/pgrdf-bundle:0.6.14` — anonymously pullable, zero credentials: `oras pull ghcr.io/styk-tv/pgrdf-bundle:0.6.14`. Every digest carries a verifiable SLSA Build Provenance v1 attestation (`gh attestation verify oci://ghcr.io/styk-tv/pgrdf-bundle:0.6.14 --repo styk-tv/pgRDF`).
-- **CHANGELOG** — <https://github.com/styk-tv/pgRDF/blob/main/CHANGELOG.md>.
-- **Source** — <https://github.com/styk-tv/pgRDF>.
-- **crates.io** — <https://crates.io/crates/pgrdf> — namespace placeholder; the OCI bundle and release tarball are the consumption path.
+- **Releases:** [github.com/styk-tv/pgRDF/releases](https://github.com/styk-tv/pgRDF/releases).
+  Archives for PostgreSQL 18 on x86-64 and arm64, with `SHA256SUMS`.
+- **Signed OCI bundle:** `ghcr.io/styk-tv/pgrdf-bundle`, with SLSA
+  build provenance you can check with
+  `gh attestation verify oci://ghcr.io/styk-tv/pgrdf-bundle:0.6.34 --repo styk-tv/pgRDF`.
+- **Current version and digests:**
+  [LATEST.md](https://github.com/styk-tv/pgRDF/blob/main/LATEST.md).
+- **What changed:** [CHANGELOG](https://github.com/styk-tv/pgRDF/blob/main/CHANGELOG.md).
+- **Source:** [github.com/styk-tv/pgRDF](https://github.com/styk-tv/pgRDF).
 
-See [Drop-in install](/v0.6/operations/install) for the
-five-minute path on stock `postgres:17` containers via
-per-file `:ro` bind mounts (`.so` / `.control` / `.sql`), and
-the credential-free OCI pull.
-
-[**Next — the four pillars →**](/v0.6/pillars)
+[**Next — the ten-minute tour →**](/v0.6/tour)

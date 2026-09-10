@@ -1,114 +1,105 @@
 ---
-title: drop_graph — partition-level graph removal
-description: pgrdf.drop_graph(id, cascade) detaches the LIST partition, drops it, removes the _pgrdf_graphs row, and returns the pre-drop triple count.
+title: drop_graph — remove a graph
+description: pgrdf.drop_graph removes a named graph (its triples, its storage partition and its IRI) in one call, and returns the number of triples removed.
 ---
 
-# `drop_graph` — partition-level graph removal
+# `drop_graph` — remove a graph
 
-> Remove an entire named graph in one call. DETACH + DROP the
-> LIST partition, prune the `_pgrdf_graphs` row, return the
-> pre-drop triple count.
+> Remove a named graph completely in one call: its triples, its storage
+> partition and its IRI. Returns the number of triples removed.
 
 ## What it does
 
 ```
-pgrdf.drop_graph(id  BIGINT, cascade BOOLEAN DEFAULT TRUE) → BIGINT
-pgrdf.drop_graph(iri TEXT,   cascade BOOLEAN DEFAULT TRUE) → BIGINT
+pgrdf.drop_graph(iri TEXT,  cascade BOOLEAN DEFAULT TRUE) → BIGINT
+pgrdf.drop_graph(id BIGINT, cascade BOOLEAN DEFAULT TRUE) → BIGINT
 ```
 
-The IRI overload (shipped in v0.5.0) resolves `iri` through
-`_pgrdf_graphs` and delegates to the id form — identical
-semantics, no need to look the id up first. Then:
+Each graph is stored in its own partition, so `drop_graph` removes that
+partition rather than deleting rows one at a time. The cost does not
+grow with the size of the graph.
 
-1. `ALTER TABLE pgrdf._pgrdf_quads DETACH PARTITION pgrdf._pgrdf_quads_g<id>`
-2. `DROP TABLE pgrdf._pgrdf_quads_g<id>`
-3. `DELETE FROM pgrdf._pgrdf_graphs WHERE id = <id>`
-4. Returns the row count that was in the partition immediately
-   before the detach.
-
-`cascade => FALSE` errors with the stable
-`drop_graph: inferred rows present` prefix if **any**
-`is_inferred = TRUE` row exists in the partition. `cascade => TRUE`
-(the default) drops base and inferred rows together — there's
-nothing left for a subsequent `materialize` to rebuild against
-because the source is gone too.
+- **Asserted and inferred triples go together.** The return value
+  counts both.
+- **`cascade => false` is a safety catch.** It refuses to drop a graph
+  that holds inferred triples (written by
+  [`materialize`](/v0.6/inference/)), so a script can't discard
+  reasoning output without saying so. The default is `cascade => true`.
+- **The default graph can't be dropped.** Graph `0`
+  (`urn:pgrdf:graph:0`) always exists; empty it with
+  [`clear_graph`](/v0.6/storage/clear-graph) instead.
+- **It is transactional.** Inside `BEGIN … ROLLBACK` the graph comes
+  back intact.
+- **Unknown input.** Dropping an unknown IRI refuses (`42704`), which
+  catches typos. Dropping by an id that has no graph returns `0`.
 
 ## Why you'd use it
 
-- **Project managers** — tenant offboarding, snapshot pruning,
-  GDPR-style erasure: a graph removal is one SQL call, returns
-  the row count for audit.
-- **Data scientists** — clean up scratch graphs from an
-  exploratory notebook session without leaving stale partitions
-  behind.
-- **Ontologists** — drop an obsolete vocabulary version once its
-  consumers have migrated.
-- **Backend engineers** — programmatic graph lifecycle: error
-  prefix is stable, so client code can branch on
-  `drop_graph: inferred rows present` without substring guessing.
-- **Operators** — partition removal is partition-DDL bounded, not
-  a row scan; cost is metadata-time, not data-time. The DETACH
-  takes an `ACCESS EXCLUSIVE` lock on `_pgrdf_quads` for a
-  metadata window, then the DROP runs against the detached child.
+- **Project managers** — tenant offboarding, snapshot pruning and
+  erasure requests become one SQL call that reports how much it removed.
+- **Data scientists** — clean up scratch graphs from a notebook session
+  without leaving storage behind.
+- **Ontologists** — retire an obsolete vocabulary version once its
+  consumers have moved on.
+- **Backend engineers** — branch on the SQLSTATE (`2BP01`, `42704`,
+  `55P03`) rather than on message text.
+- **Operators** — removing a graph is a metadata operation on one
+  partition, not a scan of the whole quad table.
 
 ## Example
 
 ```sql
--- Happy path
-SELECT pgrdf.drop_graph(42);
---  → 1832    (the pre-drop triple count)
+SELECT pgrdf.add_graph('http://example.org/scratch');
+SELECT pgrdf.parse_turtle('
+@prefix ex:   <http://example.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 
--- Idempotent on absent
-SELECT pgrdf.drop_graph(999);
---  → 0       (no error; no-op if partition doesn't exist)
+ex:Cat rdfs:subClassOf ex:Animal .
+ex:tom a ex:Cat .
+', pgrdf.graph_id('http://example.org/scratch'));
+-- → 2
 
--- Refuse to drop inferred-bearing partition without cascade
-SELECT pgrdf.materialize(100);   -- writes inferred rows
-SELECT pgrdf.drop_graph(100, cascade => FALSE);
--- ERROR:  drop_graph: inferred rows present (n=1042 in graph_id=100);
---         re-call with cascade => TRUE to drop them too
+SELECT pgrdf.materialize(pgrdf.graph_id('http://example.org/scratch'), 'rdfs')
+       ->> 'inferred_triples_written';
+-- → 1   (ex:tom a ex:Animal)
 
--- Cascade drops both
-SELECT pgrdf.drop_graph(100, cascade => TRUE);
---  → 3261    (base + inferred combined)
+SELECT pgrdf.drop_graph('http://example.org/scratch', cascade => false);
+-- ERROR:  2BP01: drop_graph: inferred rows present (graph_id = 1); pass cascade => true to proceed
+
+SELECT pgrdf.drop_graph('http://example.org/scratch');
+-- → 3   (2 asserted + 1 inferred)
+
+SELECT pgrdf.graph_id('http://example.org/scratch');
+-- → NULL
 ```
 
-## Stable error prefixes
+SPARQL UPDATE has the same operation: `DROP GRAPH <http://example.org/scratch>`.
+See [SPARQL UPDATE](/v0.6/query/update).
 
-| Trigger | Prefix |
-|---|---|
-| Inferred rows present and `cascade => FALSE` | `drop_graph: inferred rows present` |
-| Negative `id` | `drop_graph: graph_id must be >= 0` |
-| `id = 0` (the catch-all default partition) | `drop_graph: cannot drop default partition` |
+## Refusals
 
-The default partition (`graph_id = 0`) is the bucket every
-unrouted INSERT lands in; dropping it would prevent recovery
-from a mis-routed load and is therefore outright refused.
+| SQLSTATE | When | Example message |
+|---|---|---|
+| `2BP01` | `cascade => false` and the graph holds inferred triples | `drop_graph: inferred rows present (graph_id = 1); pass cascade => true to proceed` |
+| `42704` | The IRI is not a known graph | `drop_graph: unknown iri "http://example.org/nope"` |
+| `22023` | The default graph, or a negative id | `drop_graph: cannot drop default partition (graph_id = 0)` |
+| `55P03` | The graph is [locked](/v0.6/graphs/#locking-a-graph) | `pgrdf: graph 1 is locked (release review): drop_graph refused. Unlock with pgrdf.unlock_graph(1, '<reason>').` |
 
-## Post-conditions
+The full table is on [Errors and diagnostics](/v0.6/operations/errors).
 
-After `drop_graph(N)`:
+## After a drop
 
-- `pgrdf.count_quads(N)` → 0 (the partition is gone).
-- `pgrdf.graph_iri(N)` → NULL.
-- `pgrdf.graph_id('<former-iri>')` → NULL.
-- The `_pgrdf_graphs` row for `N` is gone.
-- A subsequent `pgrdf.add_graph(N)` or
-  `pgrdf.add_graph(N, '<new-iri>')` re-allocates from scratch.
-
-## Tests
-
-- [`tests/regression/sql/88-drop-graph.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/88-drop-graph.sql)
-  — six invariants: idempotent absent, happy path with triple
-  count, cascade-FALSE-inferred guard, cascade-TRUE-inferred
-  override, default-partition guard, negative-id guard.
-- [`tests/regression/sql/92-lifecycle-end-to-end.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/92-lifecycle-end-to-end.sql)
-  — load → copy → drop round-trip.
+- `pgrdf.graph_id('<iri>')` and `pgrdf.graph_iri(<id>)` return `NULL`.
+- The graph no longer appears in
+  [`pgrdf.graph_inventory()`](/v0.6/graphs/#the-inventory).
+- `pgrdf.add_graph('<iri>')` creates a new, empty graph under the same
+  IRI.
 
 ## See also
 
-- [Lifecycle UDFs overview](/v0.6/storage/lifecycle).
-- [`clear_graph`](/v0.6/storage/clear-graph) — when you want to
-  empty the graph but keep the partition shell and IRI binding.
-- [`move_graph`](/v0.6/storage/move-graph) — composes `copy_graph` +
-  `drop_graph` for atomic relabeling.
+- [Graph lifecycle](/v0.6/storage/lifecycle) — the four operations
+  side by side.
+- [`clear_graph`](/v0.6/storage/clear-graph) — empty a graph but keep
+  it.
+- [`move_graph`](/v0.6/storage/move-graph) — move a graph's triples
+  somewhere else and drop the source.

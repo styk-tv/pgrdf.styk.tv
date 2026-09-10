@@ -1,159 +1,191 @@
 ---
-title: CONSTRUCT — graph-shaped result rows
-description: pgrdf.construct(q TEXT) returns SETOF JSONB rows shaped {subject, predicate, object}. Snapshot, view, or rewrite a subgraph in one query.
+title: CONSTRUCT and DESCRIBE
+description: pgrdf.construct(q) and pgrdf.describe(q) return triples as JSONB rows with subject, predicate and object; keep constructed triples with SPARQL INSERT … WHERE.
 ---
 
-# <span class="material-symbols-outlined icon-green">check_circle</span>CONSTRUCT — graph-shaped result rows
+# CONSTRUCT and DESCRIBE
 
-> The canonical SPARQL form for **snapshotting a subgraph**,
-> **materialising a view**, or feeding a graph-rewrite pipeline.
+`CONSTRUCT` builds new triples from a template. `DESCRIBE` returns the
+triples about a resource. Each form has its own function:
 
-::: tip Shipped
-The full CONSTRUCT surface is on the tagged v0.6.14 release:
-foundation + constant-only templates, variable substitution,
-blank-node templates (fresh-per-solution), multi-triple templates
-with shared per-solution bnodes, GRAPH-scoped WHERE, the
-WHERE-shorthand form, round-trip ingest via `put_construct_rows`
-(bnode joining preserved), and `sparql_parse` CONSTRUCT shape
-analysis. W3C-shape fixtures `30-35` lock conformance.
-:::
+| Function | Runs |
+|---|---|
+| `pgrdf.construct(q) → SETOF jsonb` | `CONSTRUCT` queries |
+| `pgrdf.describe(q) → SETOF jsonb` | `DESCRIBE` queries |
 
-## What it does
+`pgrdf.sparql()` refuses both forms with an error, so call these
+functions instead.
 
-```
-pgrdf.construct(q TEXT) → SETOF JSONB
-```
+Examples use the [sample data](/v0.6/query/#sample-data).
 
-For every solution of the WHERE clause, the SPARQL `CONSTRUCT`
-template is instantiated. Each instantiated triple is emitted as
-one JSONB row of shape:
+## Row shape
+
+Each triple is one row. Every term says what kind it is (`iri`,
+`literal` or `bnode`), and literals carry their datatype:
 
 ```json
-{"subject": "<iri-or-bnode>", "predicate": "<iri>", "object": "<iri-or-bnode-or-literal>"}
+{"subject":   {"type": "iri", "value": "http://example.org/alice"},
+ "predicate": {"type": "iri", "value": "http://xmlns.com/foaf/0.1/name"},
+ "object":    {"type": "literal", "value": "Alice",
+               "datatype": "http://www.w3.org/2001/XMLSchema#string"}}
 ```
 
-This is directly pipeable into `INSERT INTO ... SELECT`, a
-Postgres `VIEW`, an `INSERT DATA` SPARQL UPDATE in another graph,
-or any tabular consumer.
+A literal with a language tag also carries `language`:
 
-## Why you'd use it
+```json
+{"type": "literal", "value": "cat", "language": "en",
+ "datatype": "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString"}
+```
 
-<div class="icon-bullets">
+## CONSTRUCT
 
-- <span class="material-symbols-outlined">groups</span> **Project managers** — capture a subgraph as a row set you can hand to downstream tools. A snapshot, a report extract, or an ETL hand-off — one SQL call, no bespoke serialisation.
-- <span class="material-symbols-outlined">query_stats</span> **Data scientists** — fold a graph-shaped feature into a Postgres `VIEW`. SELECT against the view in your existing pipelines. No leave-and-re-enter SPARQL.
-- <span class="material-symbols-outlined">school</span> **Ontologists** — express the canonical "compute the shape, then assert it" pattern (the same one `INSERT WHERE` uses, but as a *read* with the result on the wire instead of in the graph).
-- <span class="material-symbols-outlined">code</span> **Backend engineers** — read-only counterpart to the [SPARQL UPDATE](/v0.6/query/update) surface. Same template + WHERE pattern; result is rows, not a mutation.
-- <span class="material-symbols-outlined">settings</span> **Operators** — observe what an `INSERT WHERE` *would* assert without committing.
-
-</div>
-
-## The shipped surface
-
-| Capability | Detail |
-|---|---|
-| `pgrdf.construct(q)` foundation | **Constant-only** templates (no template variables). |
-| **Variable substitution** | `?s ?p ?o` from the WHERE solution flows into the template. |
-| **Blank-node templates** | Fresh-per-solution labels — `_:b` in the template becomes a distinct blank node per solution row. |
-| **Multi-triple templates** | Shared per-solution bnodes — a `_:b` referenced twice in the template shares one identity per solution. |
-| **GRAPH-scoped WHERE** | `WHERE { GRAPH <iri> { ?s ?p ?o } }` routes to a named graph partition. |
-| **WHERE-shorthand form** | The `CONSTRUCT WHERE { … }` short form (template = WHERE pattern), with W3C BGP restrictions. |
-| **Round-trip ingest** | `put_construct_rows` — feed a CONSTRUCT straight back into a graph, bnode joining preserved. |
-| **`sparql_parse` CONSTRUCT shape** | Template/WHERE analysis without execution. |
-| **W3C conformance** | Shape fixtures `30-35`. |
-
-## Examples
-
-### Constant-only template
+Every `foaf:Person` becomes an `ex:Agent`, without changing the data:
 
 ```sql
--- "Always emit a marker triple, once per matching subject."
-SELECT * FROM pgrdf.construct(
-  'PREFIX ex: <http://example.com/>
-   PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-   CONSTRUCT { ex:audit rdf:type ex:Marker }
-   WHERE     { ?s ex:reviewed true }');
---  → {"subject": "http://example.com/audit",
---     "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
---     "object": "http://example.com/Marker"}
---  (one row per matching ?s)
+SELECT * FROM pgrdf.construct($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  PREFIX ex:   <http://example.org/>
+  CONSTRUCT { ?p a ex:Agent }
+  WHERE     { ?p a foaf:Person }
+$$);
+--  {"object": {"type": "iri", "value": "http://example.org/Agent"},
+--   "subject": {"type": "iri", "value": "http://example.org/carol"},
+--   "predicate": {"type": "iri", "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"}}
+--  … one row each for bob and alice
 ```
 
-### Variable substitution
+Templates can mix constants and variables:
 
 ```sql
--- "Every Person becomes an Agent — read-only projection."
-SELECT * FROM pgrdf.construct(
-  'PREFIX foaf: <http://xmlns.com/foaf/0.1/>
-   PREFIX ex:   <http://example.com/>
-   PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-   CONSTRUCT { ?p rdf:type ex:Agent }
-   WHERE     { ?p rdf:type foaf:Person }');
+SELECT t->'object'->>'value' AS mentioned
+  FROM pgrdf.construct($$
+    PREFIX ex: <http://example.org/>
+    CONSTRUCT { ex:report ex:mentions ?p }
+    WHERE     { ?p ex:age ?a FILTER(?a > 30) }
+  $$) AS t
+ ORDER BY 1;
+--         mentioned
+-- --------------------------
+--  http://example.org/alice
+--  http://example.org/bob
 ```
 
-### Blank-node template — fresh per solution
+### Blank nodes in the template
+
+A blank node in the template becomes a new blank node for each
+solution. Within one solution, the same label is the same node:
 
 ```sql
--- "For every person, mint a fresh contact node and attach their mailbox."
-SELECT * FROM pgrdf.construct(
-  'PREFIX foaf: <http://xmlns.com/foaf/0.1/>
-   PREFIX ex:   <http://example.com/>
-   CONSTRUCT {
-     ?p ex:contact _:c .
-     _:c foaf:mbox ?m .
-   }
-   WHERE { ?p foaf:mbox ?m }');
+SELECT * FROM pgrdf.construct($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  PREFIX ex:   <http://example.org/>
+  CONSTRUCT { ?p ex:contact _:c . _:c foaf:mbox ?m . }
+  WHERE     { ?p foaf:mbox ?m }
+$$);
+--  {"object": {"type": "bnode", "value": "b1_1"}, "subject": {… "http://example.org/alice"}, "predicate": {… "http://example.org/contact"}}
+--  {"object": {… "mailto:alice@example.org"},    "subject": {"type": "bnode", "value": "b1_1"}, …}
+--  {"object": {"type": "bnode", "value": "b2_1"}, "subject": {… "http://example.org/carol"}, …}
+--  {"object": {… "mailto:carol@example.org"},    "subject": {"type": "bnode", "value": "b2_1"}, …}
 ```
 
-The two occurrences of `_:c` in the template share a single
-identity **per solution row** — every solution gets a fresh
-`_:c`, but within one row the same `_:c` is referred to twice.
+### CONSTRUCT WHERE
 
-### GRAPH-scoped WHERE
+When the template is the same as the pattern, write it once:
 
 ```sql
--- "Snapshot the staging graph."
-SELECT * FROM pgrdf.construct(
-  'CONSTRUCT { ?s ?p ?o }
-   WHERE { GRAPH <http://example.org/staging> { ?s ?p ?o } }');
+SELECT * FROM pgrdf.construct($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  CONSTRUCT WHERE { ?s foaf:name ?n }
+$$);
+--  three rows: alice, bob and carol with their foaf:name
 ```
 
-### WHERE-shorthand
+### One graph
+
+Scope the pattern with [GRAPH](/v0.6/query/graph-clause) to copy a
+single graph out as triples:
 
 ```sql
--- Template equals the WHERE pattern — the W3C "CONSTRUCT WHERE {…}"
--- short form. Restricted to BGPs (no OPTIONAL/UNION/etc. inside).
-SELECT * FROM pgrdf.construct(
-  'PREFIX foaf: <http://xmlns.com/foaf/0.1/>
-   CONSTRUCT WHERE { ?s foaf:name ?n }');
+SELECT count(*) FROM pgrdf.construct($$
+  CONSTRUCT { ?s ?p ?o }
+  WHERE { GRAPH <http://example.org/people> { ?s ?p ?o } }
+$$);
+--  14
 ```
 
-## Composing with regular SQL
-
-Because the result is a `SETOF JSONB`, you can fold a CONSTRUCT
-into a Postgres view, materialise it into a table, or pipe it
-into a SPARQL UPDATE in another graph:
+## Use the rows as a table
 
 ```sql
--- Materialise a CONSTRUCT into a relational table.
-CREATE TABLE reports.person_agents AS
-SELECT
-    (t ->> 'subject')   AS person_iri,
-    (t ->> 'predicate') AS predicate_iri,
-    (t ->> 'object')    AS object_iri
-  FROM pgrdf.construct(
-    'PREFIX foaf: <http://xmlns.com/foaf/0.1/>
-     PREFIX ex:   <http://example.com/>
-     PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-     CONSTRUCT { ?p rdf:type ex:Agent }
-     WHERE     { ?p rdf:type foaf:Person }') AS t;
+SELECT t->'subject'->>'value' AS subject,
+       t->'object'->>'value'  AS object,
+       t->'object'->>'type'   AS kind
+  FROM pgrdf.construct($$
+    PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+    CONSTRUCT WHERE { ?s foaf:name ?n }
+  $$) AS t
+ ORDER BY 1;
+--          subject          | object |  kind
+-- --------------------------+--------+---------
+--  http://example.org/alice | Alice  | literal
+--  http://example.org/bob   | Bob    | literal
+--  http://example.org/carol | Carol  | literal
 ```
 
-## See also
+The same query works in a `CREATE VIEW` or `CREATE TABLE … AS`.
 
-- [SPARQL UPDATE](/v0.6/query/update) — write counterpart with
-  the same template-from-pattern shape.
-- [GRAPH clause](/v0.6/query/graph-clause) — the inner WHERE can
-  be graph-scoped.
-- [Roadmap](/v0.6/query/roadmap) — the complete SPARQL surface
-  and the v0.6 forward edge.
+## Keep the triples: INSERT … WHERE
+
+`CONSTRUCT` only reads. To store the triples it would build, run the
+same template and pattern as a [SPARQL UPDATE](/v0.6/query/update) and
+name the target graph. The graph is created if it doesn't exist:
+
+```sql
+SELECT * FROM pgrdf.sparql($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  PREFIX ex:   <http://example.org/>
+  INSERT { GRAPH <http://example.org/agents> { ?p a ex:Agent } }
+  WHERE  { ?p a foaf:Person }
+$$);
+--  {"_update": {"form": "INSERT_WHERE", ..., "graphs_touched": ["http://example.org/agents"],
+--               "triples_deleted": 0, "triples_inserted": 3}}
+```
+
+## DESCRIBE
+
+`DESCRIBE` returns the triples whose subject is the resource. When an
+object is a blank node, that node's triples are included too:
+
+```sql
+SELECT d->'predicate'->>'value' AS predicate,
+       d->'object'->>'value'    AS object
+  FROM pgrdf.describe($$ DESCRIBE <http://example.org/bob> $$) AS d;
+--                     predicate                    |              object
+-- -------------------------------------------------+----------------------------------
+--  http://xmlns.com/foaf/0.1/knows                 | http://example.org/carol
+--  http://example.org/age                          | 41
+--  http://www.w3.org/1999/02/22-rdf-syntax-ns#type | http://xmlns.com/foaf/0.1/Person
+--  http://xmlns.com/foaf/0.1/name                  | Bob
+```
+
+Triples that point *at* the resource (Alice `foaf:knows` Bob) are not
+part of its description.
+
+A pattern chooses the resources:
+
+```sql
+SELECT * FROM pgrdf.describe($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  DESCRIBE ?p WHERE { ?p foaf:name "Carol" }
+$$);
+--  four rows: carol's age, type, name and mailbox
+```
+
+## Errors
+
+- `pgrdf.construct()` given something other than a `CONSTRUCT` query,
+  a query that doesn't parse, or a template variable that the `WHERE`
+  never binds is refused with SQLSTATE `22023`.
+- `pgrdf.describe()` given something other than a `DESCRIBE` query is
+  refused with an error.
+
+See [Errors and refusals](/v0.6/query/error-contract).

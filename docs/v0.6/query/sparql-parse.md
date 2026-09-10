@@ -1,182 +1,194 @@
 ---
-title: sparql_parse — inspect without executing
-description: pgrdf.sparql_parse(query) returns the parsed algebra shape (form, BGP count, modifiers, UPDATE op detail) as JSONB without executing.
+title: Inspect a query — sparql_parse and sparql_sql
+description: pgrdf.sparql_parse(q) shows how pgRDF parsed a SPARQL query without running it; pgrdf.sparql_sql(q) returns the SQL it would run, ready for EXPLAIN.
 ---
 
-# `sparql_parse` — inspect without executing
+# Inspect a query
 
-> Returns the parsed algebra shape as JSONB. Useful for tools,
-> linters, routing layers, and validation upstream of `sparql`.
+Two functions look at a query without running it:
 
-## What it does
-
-`pgrdf.sparql_parse(query TEXT) → JSONB`
-
-Parses a SPARQL query through `spargebra` and returns a JSONB
-report of the algebra shape — form (`SELECT` / `ASK` / `UPDATE` /
-`CONSTRUCT` / `DESCRIBE`), projection variables, BGP triple
-count, modifiers in use, and (for UPDATE) per-op detail. No
-query execution; no data access.
-
-## Why you'd use it
-
-- **Application developers** — statically reject queries that use
-  unsupported features before they hit the database. Stable JSON
-  contract for tooling.
-- **Routing layers** — preview UPDATE shape and target graphs
-  before running. Branch on `kind` / `with_graph` / `template_graphs`
-  to route to the right transaction or audit channel.
-- **Operators** — log incoming SPARQL workload shape (form
-  distribution, average BGP size, UPDATE-vs-SELECT ratio)
-  without joining the database audit trail.
-- **Data scientists** — a quick `EXPLAIN`-style sanity check
-  during query authoring.
-
-## SELECT / ASK example
-
-```sql
-SELECT pgrdf.sparql_parse(
-  'SELECT ?s WHERE { ?s ?p ?o
-                     OPTIONAL { ?s <http://x/n> ?n } }');
-```
-
-```json
-{
-  "form":                "SELECT",
-  "projection":          ["s"],
-  "bgp_triples":         1,
-  "modifiers":           ["LeftJoin"],
-  "unsupported_algebra": []
-}
-```
-
-A query that uses a feature outside the executable surface shows
-up in `unsupported_algebra`. `sparql_parse` itself **never
-panics** — it lowers the full executable set and flags only the
-spec-permitted out-of-scope remainder (the full UPDATE algebra and
-the executable property-path set both lower cleanly).
-
-## Property paths
-
-`sparql_parse` lowers the **entire executable property-path set**
-(`^`, `+`, `*`, `?`, `|` and their compositions) into the `bgp`
-shape — it does not panic on them, even though the executor
-preview-panics on the small gated remainder. Only that gated
-remainder (an alternation arm that is itself a sequence/recursive
-path, or a recursive operator whose inner box is a sequence —
-e.g. `(a/b|c)`, `(p1/p2)+`) is flagged in `unsupported_algebra`,
-alongside negated property sets. This makes `sparql_parse` a safe
-static gate: a query that parses clean here will not hit a
-path-related preview-panic at execution.
-
-```sql
-SELECT pgrdf.sparql_parse(
-  'PREFIX ex: <http://example.org/>
-   SELECT ?x WHERE { ?x ex:sub+ ex:c11 }');
---  → {"form": "SELECT", ..., "unsupported_algebra": []}   ← p+ is executable
-
-SELECT pgrdf.sparql_parse(
-  'PREFIX ex: <http://example.org/>
-   SELECT ?x WHERE { ?x (ex:a/ex:b)+ ?o }');
---  → {"form": "SELECT", ..., "unsupported_algebra": ["NestedRecursivePath"]}
-```
-
-## Inspect the translated SQL — `pgrdf.sparql_sql`
-
-```
-pgrdf.sparql_sql(q TEXT) → TEXT
-```
-
-Returns the SQL the translator emits for a query, with
-dictionary ids inlined. Useful to `EXPLAIN`-scrape and confirm,
-for instance, that a `subClassOf+` query took the
-[materialised-closure no-CTE fast path](/v0.6/query/property-paths#materialised-closure-no-cte-fast-path)
-(the executed plan should carry no `CTE Scan`):
-
-```sql
-SELECT pgrdf.sparql_sql(
-  'PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-   SELECT ?c WHERE { ?c rdfs:subClassOf+ <http://example.org/Root> }');
--- → the lowered SQL; EXPLAIN it to verify recursion was elided.
-```
-
-## UPDATE — per-op detail enrichment
-
-For UPDATE queries, `sparql_parse` mirrors the executor's
-runtime classification. Callers can preview which form will fire,
-which graphs it targets, and the routing inputs — without
-running the mutation.
-
-### Per-op shape
-
-| Op type | Fields |
+| Function | Returns |
 |---|---|
-| `InsertData` | `triples`, `graphs` |
-| `DeleteData` | `triples`, `graphs` |
-| `DeleteInsert` | `kind` (`INSERT_WHERE` / `DELETE_WHERE` / `DELETE_INSERT_WHERE`), `template_graphs`, `with_graph` |
-| `Clear` / `Drop` | `target` (`DEFAULT` / `NAMED <iri>` / `NAMED_ALL` / `ALL`), `silent` |
-| `Create` | `target` (`NAMED <iri>`), `silent` |
+| `pgrdf.sparql_parse(q) → jsonb` | How pgRDF parsed the query: its form, variables and triple patterns, plus features it flagged as unsupported. Works for every query form, UPDATE included. |
+| `pgrdf.sparql_sql(q) → text` | The SQL pgRDF would run for a `SELECT` or `ASK` query. |
 
-`template_graphs` collects every template-side graph IRI;
-default-graph quads surface as `"DEFAULT"`, variable graphs as
-`"?var"`. `with_graph` carries the `WITH <iri>` IRI when the
-operation has a single-default `using:` field.
-
-### Example — atomic modify with `WITH`
+## sparql_parse
 
 ```sql
-SELECT pgrdf.sparql_parse(
-  'WITH <http://example.org/g1>
-   DELETE { ?s <http://e.com/p> ?o }
-   INSERT { ?s <http://e.com/q> ?o }
-   WHERE  { ?s <http://e.com/p> ?o }');
+SELECT jsonb_pretty(pgrdf.sparql_parse($$
+  SELECT ?s WHERE { ?s ?p ?o OPTIONAL { ?s <http://x/n> ?n } }
+$$));
 ```
 
 ```json
 {
-  "form": "UPDATE",
-  "ops": [
-    {
-      "type":            "DeleteInsert",
-      "kind":            "DELETE_INSERT_WHERE",
-      "with_graph":      "http://example.org/g1",
-      "template_graphs": ["DEFAULT"]
-    }
-  ]
+    "form": "SELECT",
+    "variables": ["s", "p", "o", "n"],
+    "bgp_patterns": [
+        {"o": {"var": "o"}, "p": {"var": "p"},          "s": {"var": "s"}},
+        {"o": {"var": "n"}, "p": {"iri": "http://x/n"}, "s": {"var": "s"}}
+    ],
+    "bgp_pattern_count": 2,
+    "unsupported_algebra": []
 }
 ```
 
-### Example — lifecycle algebra
+| Key | Meaning |
+|---|---|
+| `form` | `SELECT`, `ASK`, `CONSTRUCT`, `DESCRIBE` or `UPDATE`. |
+| `variables` | Every variable in the query, not only the projected ones. |
+| `bgp_patterns` | The triple patterns; each position is a `var` or an `iri`. |
+| `bgp_pattern_count` | How many triple patterns. |
+| `unsupported_algebra` | Features pgRDF found that it can't run. |
+
+A query that doesn't parse raises an error that gives the line and
+column: `sparql_parse: error at 1:25: expected one of …`.
+
+### What unsupported_algebra catches
 
 ```sql
-SELECT pgrdf.sparql_parse('DROP SILENT GRAPH <http://example.org/stale>');
---  → {"form": "UPDATE", "ops": [{
---       "type": "Drop",
---       "target": "NAMED http://example.org/stale",
---       "silent": true
---     }]}
+SELECT pgrdf.sparql_parse(
+  'SELECT * WHERE { SERVICE <http://x> { ?s ?p ?o } }') -> 'unsupported_algebra';
+--  ["Service (federation)"]
 
-SELECT pgrdf.sparql_parse('CLEAR DEFAULT');
---  → {"form": "UPDATE", "ops": [{
---       "type": "Clear",
---       "target": "DEFAULT",
---       "silent": false
---     }]}
+SELECT pgrdf.sparql_parse($$
+  PREFIX ex: <http://example.org/>
+  SELECT ?x WHERE { ?x (ex:a/ex:b)+ ?o }
+$$) -> 'unsupported_algebra';
+--  ["Path (recursive/alternation property path)"]
 ```
 
-## Tests
+::: warning An empty list is not a guarantee
+`unsupported_algebra` flags `SERVICE` and the property paths pgRDF
+can't run (negated sets and nested paths). Other refusals are found
+only when the query runs, and are not listed here: `FILTER EXISTS`,
+`LANGMATCHES`, `COALESCE` and other functions, blank nodes in
+patterns, sequence paths, `UNION` inside `OPTIONAL`, and `VALUES` on a
+`GRAPH` variable. See [Not supported](/v0.6/query/#not-supported).
+:::
 
-- [`tests/regression/sql/30-sparql-parse.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/30-sparql-parse.sql)
-  — SELECT/ASK shape contract.
-- [`tests/regression/sql/66-parse-sparql-roundtrip.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/66-parse-sparql-roundtrip.sql).
-- Seven `#[pg_test]` cases lock UPDATE-detail fields
-  (kind-narrowing for the three DeleteInsert kinds, `with_graph`
-  surfacing, `template_graphs` surfacing, `DeleteData.graphs`
-  surfacing, and lifecycle `target` labels across
-  CLEAR DEFAULT / DROP GRAPH `<iri>` / CREATE SILENT GRAPH /
-  DROP ALL).
+### UPDATE {#update}
+
+For an update, `sparql_parse` shows what each operation will do and
+which graphs it targets:
+
+```sql
+SELECT jsonb_pretty(pgrdf.sparql_parse($$
+  WITH <http://example.org/g1>
+  DELETE { ?s <http://e.com/p> ?o }
+  INSERT { ?s <http://e.com/q> ?o }
+  WHERE  { ?s <http://e.com/p> ?o }
+$$));
+```
+
+```json
+{
+    "form": "UPDATE",
+    "operations": [
+        {
+            "op": "DeleteInsert",
+            "kind": "DELETE_INSERT_WHERE",
+            "with_graph": "http://example.org/g1",
+            "template_graphs": ["http://example.org/g1"],
+            "where_pattern_size": 1,
+            "delete_template_size": 1,
+            "insert_template_size": 1
+        }
+    ],
+    "unsupported_algebra": []
+}
+```
+
+| `op` | Fields |
+|---|---|
+| `InsertData`, `DeleteData` | `triples`, `graphs` |
+| `DeleteInsert` | `kind` (`INSERT_WHERE`, `DELETE_WHERE` or `DELETE_INSERT_WHERE`), `template_graphs`, `with_graph` when `WITH` is used, and the `where_pattern_size`, `delete_template_size` and `insert_template_size` counts |
+| `Create`, `Clear`, `Drop` | `target` (`DEFAULT`, `ALL` or `NAMED <iri>`), `silent` |
+
+In `graphs` and `template_graphs`, `"DEFAULT"` is the default graph and
+`"?g"` is a graph chosen by a variable:
+
+```sql
+SELECT pgrdf.sparql_parse($$
+  PREFIX ex: <http://example.org/>
+  INSERT DATA { ex:a ex:b ex:c . GRAPH <http://example.org/g2> { ex:a ex:b ex:d } }
+$$) -> 'operations';
+--  [{"op": "InsertData", "graphs": ["DEFAULT", "http://example.org/g2"], "triples": 2}]
+
+SELECT pgrdf.sparql_parse('DROP SILENT GRAPH <http://example.org/stale>') -> 'operations';
+--  [{"op": "Drop", "silent": true, "target": "NAMED <http://example.org/stale>"}]
+
+SELECT pgrdf.sparql_parse('CLEAR DEFAULT') -> 'operations';
+--  [{"op": "Clear", "silent": false, "target": "DEFAULT"}]
+```
+
+### CONSTRUCT and DESCRIBE
+
+```sql
+SELECT pgrdf.sparql_parse($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  CONSTRUCT { ?s foaf:nick ?n } WHERE { ?s foaf:name ?n }
+$$) -> 'template';
+--  {"variables": ["?n", "?s"], "triple_count": 1, "has_variables": true,
+--   "has_blank_nodes": false, "has_constants_only": false}
+
+SELECT pgrdf.sparql_parse('DESCRIBE <http://example.org/bob>') -> 'describe';
+--  {"kind": "constant", "has_where": false,
+--   "constant_iris": ["http://example.org/bob"], "variable_terms": []}
+```
+
+A `CONSTRUCT` report also has `shorthand` (true for `CONSTRUCT WHERE`)
+and `where_shape`, which lists the pattern's variables, triple count
+and the named graphs it uses.
+
+## sparql_sql
+
+`pgrdf.sparql_sql(q)` returns the SQL that `pgrdf.sparql(q)` would run.
+With the [sample data](/v0.6/query/#sample-data) loaded:
+
+```sql
+SELECT pgrdf.sparql_sql($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  SELECT ?n WHERE { ?p a foaf:Person ; foaf:name ?n }
+$$);
+--  SELECT (SELECT lexical_value FROM pgrdf._pgrdf_dictionary
+--                 WHERE id = q2.object_id) AS "n" FROM pgrdf._pgrdf_quads q1
+--  INNER JOIN pgrdf._pgrdf_quads q2 ON (q2.subject_id = q1.subject_id AND q2.predicate_id = 15)
+--  WHERE q1.predicate_id = 12 AND q1.object_id = 19
+```
+
+The numbers are the ids of the IRIs in your database, so they differ
+from one database to another. The tables named are pgRDF's internal
+storage: read the SQL, but don't build on those names.
+
+- It covers `SELECT` and `ASK`. `CONSTRUCT` and UPDATE requests are
+  refused.
+- A query pgRDF can't run is refused here with the same error
+  `pgrdf.sparql()` would raise (for example `0A000` for `SERVICE`).
+
+### EXPLAIN a query {#explain}
+
+Pair `sparql_sql` with PostgreSQL's `EXPLAIN` to see how a slow query
+is planned. In `psql`, store the SQL in a variable with `\gset`, then
+explain it:
+
+```sql
+SELECT pgrdf.sparql_sql($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  SELECT ?name WHERE { ?p a foaf:Person ; foaf:name ?name }
+$$) AS q \gset
+
+EXPLAIN (COSTS OFF) :q;
+```
+
+`EXPLAIN (ANALYZE) :q;` runs the query as well and shows timings. In
+other clients, fetch the text and send `EXPLAIN` followed by it.
+
+The [property paths](/v0.6/query/property-paths#faster-after-materialize)
+page uses this to check that a path takes the faster route after
+`materialize`.
 
 ## See also
 
-- [SPARQL UPDATE](/v0.6/query/update) — full write surface.
-- [Error-message contract](/v0.6/query/error-contract).
+- [Errors and refusals](/v0.6/query/error-contract).
+- [SPARQL UPDATE](/v0.6/query/update).

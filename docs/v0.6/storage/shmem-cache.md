@@ -1,96 +1,87 @@
 ---
-title: Shared-memory dictionary cache
-description: The dictionary id ↔ term mapping is mirrored in PostgreSQL shared memory across backends, so repeated ingest of the same IRIs becomes a memory lookup, not a SQL roundtrip.
+title: Shared-memory term cache
+description: pgRDF keeps a cache of dictionary terms in PostgreSQL shared memory, shared by every session, so frequently seen IRIs are resolved without a table lookup.
 ---
 
-# Shared-memory dictionary cache
+# Shared-memory term cache
 
-> The dictionary `id ↔ term` mapping is mirrored in PostgreSQL **shared
-> memory** across backends. Repeated ingest of the same IRIs becomes a
-> memory lookup, not a SQL roundtrip.
+> A cache of dictionary terms in PostgreSQL **shared memory**, used by
+> every session. Terms that keep coming back, such as `rdf:type`,
+> `rdfs:label` and your own predicates, are resolved from memory rather
+> than by a table lookup.
 
 ## What it does
 
-Every in-process ingest call must resolve each parsed term to its
-`_pgrdf_dictionary` id (or insert it). A naïve implementation issues a
-SELECT-then-INSERT per term. The shared-memory cache:
+Every load has to turn each parsed term into its dictionary id, or add
+it as a new term. The shared cache holds recently used term ↔ id pairs
+so that repeated terms skip the dictionary table. Because it lives in
+shared memory, a term one session has loaded is a cache hit for the
+next.
 
-1. **Mirrors** committed dictionary rows in a fixed-size table
-   allocated in Postgres shared memory at extension init.
-2. **Serves hits** without touching the underlying SQL table.
-3. **Stages** new terms in a per-transaction buffer; on COMMIT they're
-   promoted to the shared cache for other backends.
-
-The same IRIs (`rdf:type`, `rdfs:subClassOf`, FOAF predicates) appear
-thousands of times in any real ontology — cache hit rates of 95 %+ are
-typical after the first load.
-
-::: info Where the cache applies
-The shared-memory cache accelerates the in-process loaders
-(`parse_turtle` / `load_turtle` and the parallel `bulk_load` path). The
-[staged loader](/v0.6/storage/staged-loader) resolves terms with a
-set-based, disk-spilling hash-aggregate instead, so its dictionary RAM
-stays bounded at billion scale rather than relying on this cache.
-:::
+- **It needs `shared_preload_libraries = 'pgrdf'`** and a server
+  restart; see [Install](/v0.6/operations/install). Without the
+  preload, pgRDF still works but the cache is off and
+  `pgrdf.stats()->'shmem_ready'` is `false`.
+- **It has a fixed number of slots.** When it is full, older entries
+  are evicted; correctness never depends on a hit.
+- **It serves the standard loaders** (`parse_turtle`, `load_turtle`).
+  The [staged loader](/v0.6/storage/staged-loader) resolves terms with
+  set-based SQL instead, so its memory stays bounded at billion scale.
 
 ## Why you'd use it
 
-- **Project managers** — throughput scales with cache hit rate. The
-  verbose-ingest report shows the rate empirically; capacity planning
-  is straightforward.
-- **Data scientists** — loading multiple ontologies that share
-  vocabulary terms (FOAF, RDFS, OWL) is dramatically faster after the
-  first one warms the cache.
-- **Operators** — `pgrdf.shmem_reset()` provides explicit invalidation
-  around schema/extension upgrades.
+- **Project managers** — loading several vocabularies that share terms
+  (RDF, RDFS, OWL, FOAF) gets cheaper after the first.
+- **Data scientists** — repeated loads of similar data avoid most
+  dictionary lookups.
+- **Operators** — the counters in `pgrdf.stats()` show how the cache
+  is doing on a real workload.
 
 ## Example
 
 ```sql
--- Inspect cache size and hit/miss counters.
-SELECT pgrdf.stats() -> 'shmem_dict_cache';
---  → {
---     "size_entries":   12480,
---     "capacity":       65536,
---     "lookups_total":  189342,
---     "hits":           181004,
---     "misses":         8338,
---     "hit_rate":       0.9560
---   }
+SELECT key, value
+  FROM jsonb_each(pgrdf.stats())
+ WHERE key LIKE 'shmem%';
+--        key        | value
+-- ------------------+-------
+--  shmem_hits       | 462
+--  shmem_ready      | true
+--  shmem_slots      | 16384
+--  shmem_misses     | 101038
+--  shmem_inserts    | 100949
+--  shmem_evictions  | 83705
+```
 
--- Force invalidation (rarely needed; used by migration scripts).
+(Your numbers will differ; the counters count everything since the
+server started.)
+
+| Key | Meaning |
+|---|---|
+| `shmem_ready` | The cache is active (pgRDF is preloaded). |
+| `shmem_slots` | Cache capacity, in terms. |
+| `shmem_hits` / `shmem_misses` | Lookups answered by the cache / not found in it. |
+| `shmem_inserts` | Terms added to the cache. |
+| `shmem_evictions` | Entries pushed out to make room. Many evictions mean the working set of terms is larger than the cache. |
+
+These counters are cumulative and server-wide. For the cache's effect
+on one load, look at `shmem_cache_hits` in the
+[verbose ingest report](/v0.6/storage/verbose-stats).
+
+## Resetting the cache
+
+```sql
 SELECT pgrdf.shmem_reset();
 ```
 
-## How it works
-
-The cache lives in an `LWLockable` hash table sized at extension
-startup. Insert path:
-
-1. Parser produces a term.
-2. Cache lookup. **Hit** → use the cached id.
-3. **Miss** → consult `_pgrdf_dictionary`; if absent, allocate a new
-   row in the transaction-local stage buffer.
-4. On `COMMIT`, the staged buffer is inserted into `_pgrdf_dictionary`
-   and promoted into the shared cache.
-
-This makes the dictionary update visible to other backends only once
-the inserting transaction commits — preserving Postgres' read-committed
-semantics for graph workloads.
-
-See
-[`docs/02-storage.md`](https://github.com/styk-tv/pgRDF/blob/main/docs/02-storage.md)
-for the full design.
-
-## Tests
-
-- [`tests/regression/sql/50-shmem-dict-cache.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/50-shmem-dict-cache.sql)
-  — hit-rate growth across repeated loads.
-- [`tests/regression/sql/63-shmem-reset-invalidation.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/63-shmem-reset-invalidation.sql)
-  — `shmem_reset` clears counters and entries.
+This invalidates every cached term. It is needed after
+`DROP EXTENSION pgrdf` / `CREATE EXTENSION pgrdf` on a running server,
+because the recreated dictionary hands out new ids. It is not part of
+normal operation. It does not reset the `stats()` counters.
 
 ## See also
 
 - [Verbose ingest statistics](/v0.6/storage/verbose-stats).
 - [Cache control](/v0.6/operations/cache-control).
-- [pgrdf.stats() observability](/v0.6/operations/stats).
+- [`pgrdf.stats()`](/v0.6/operations/stats).
+- [Storage internals](/v0.6/internals/storage).

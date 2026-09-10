@@ -1,78 +1,118 @@
 ---
 title: The four pillars
-description: pgRDF v0.6 — one Postgres extension exposing four engines (storage, SPARQL query, OWL 2 RL materialization, SHACL Core validation) under the pgrdf.* schema, now with the native staged bulk loader proven on the full 8.2-billion-triple Wikidata graph.
+description: pgRDF is one PostgreSQL 18 extension with four parts under the pgrdf schema (RDF storage, SPARQL query and update, OWL 2 RL and RDFS reasoning, SHACL validation) that all work on the same graphs.
 ---
 
 # The four pillars at a glance
 
-pgRDF is one Postgres extension exposing four pillars under the
-`pgrdf.*` schema. They compose — the same `graph_id` you load Turtle
-into is the one you SPARQL-query, the one you materialize, and the one
-you validate.
+pgRDF is one PostgreSQL extension with four parts under the `pgrdf`
+schema. They share one set of graphs: the graph you load is the one you
+query, reason over, and validate.
 
 ```mermaid
 flowchart LR
-    A[Turtle / SPARQL UPDATE]:::input -->|ingest| B[Storage]
-    B -->|SPARQL SELECT/ASK| C[Query]
-    B -->|materialize| D[Inference]
-    D -->|writes inferred quads back| B
+    A[Turtle / TriG / N-Quads / SPARQL UPDATE]:::input -->|load| B[Storage]
+    B -->|SPARQL SELECT / ASK / CONSTRUCT| C[Query]
+    B -->|materialize| D[Reasoning]
+    D -->|writes inferred triples back| B
     B -->|validate| E[Validation]
     F[SHACL shapes graph]:::input -->|shapes| E
-    C -->|JSONB rows| G[Your app / SQL pipeline]:::output
-    E -->|ValidationReport JSONB| G
+    C -->|JSONB rows| G[Your app / SQL]:::output
+    E -->|validation report JSONB| G
 
     classDef input fill:#0f9d6e,stroke:#0d8a61,color:#fff;
     classDef output fill:#336791,stroke:#244a64,color:#fff;
 ```
 
-| Pillar | What it gives you | Entry-point UDFs |
+| Pillar | What it gives you | Main functions |
 |---|---|---|
-| **[1 · Semantic storage](/v0.6/storage/)** | RDF triples land in dictionary-encoded, partitioned Postgres tables you can `SELECT` from with vanilla SQL. Turtle in, quads out. v0.6 adds the [native staged bulk loader](/v0.6/storage/staged-loader). | `pgrdf.load_turtle`, `pgrdf.load_turtle_staged_run`, `pgrdf.parse_turtle`, `pgrdf.add_graph`, `pgrdf.count_quads` |
-| **[2 · Semantic query](/v0.6/query/)** | Full SPARQL 1.1 — SELECT / ASK / CONSTRUCT / DESCRIBE / UPDATE over those triples: multi-pattern joins, FILTER, OPTIONAL, UNION, MINUS, aggregates (incl. over UNION), BIND, VALUES, type-aware ORDER BY, GRAPH, property paths. Returns JSONB rows you can join with regular SQL. | `pgrdf.sparql`, `pgrdf.construct`, `pgrdf.describe`, `pgrdf.sparql_parse` |
-| **[3 · Semantic materialization](/v0.6/inference/)** | OWL 2 RL **and** RDFS forward-chaining inference (per-call `profile` selector). Implicit consequences (subclass, subproperty, equivalence, inverse, transitive) are written back into the same tables as queryable rows. | `pgrdf.materialize` |
-| **[4 · Semantic validation](/v0.6/validation/)** | Native SHACL Core constraint checking — W3C SHACL Core 25/25. A graph + a shapes graph produce a W3C-shape `sh:ValidationReport` JSONB you can persist, alert on, or gate ingestion with. | `pgrdf.validate` |
+| **[1 · Storage](/v0.6/storage/)** | RDF in dictionary-encoded PostgreSQL tables, one partition per named graph. Load Turtle, TriG or N-Quads from a string or a file on the server. The [staged loader](/v0.6/storage/staged-loader) loads large N-Triples dumps in parallel. | `add_graph`, `parse_turtle`, `parse_trig`, `parse_nquads`, `load_turtle`, `load_turtle_staged_run` |
+| **[2 · Query](/v0.6/query/)** | SPARQL 1.1 SELECT, ASK, CONSTRUCT, DESCRIBE and UPDATE: joins, `FILTER`, `OPTIONAL`, `UNION`, `MINUS`, `VALUES`, `BIND`, subqueries, aggregates, `ORDER BY`, `GRAPH`, property paths. Results are JSONB rows you can [join with SQL](/v0.6/operations/sql-composition). Some constructs are [not supported](/v0.6/query/#not-supported). | `sparql`, `construct`, `describe` |
+| **[3 · Reasoning](/v0.6/inference/)** | OWL 2 RL or RDFS forward chaining. Inferred triples are stored beside the asserted ones, visible to queries and validation, and replaced on each run. | `materialize` |
+| **[4 · Validation](/v0.6/validation/)** | SHACL Core (the W3C Core test suite passes 25/25), plus SHACL-SPARQL constraints in `'pgrdf'` mode. The report is JSONB you can store, query, or use to gate a load. | `validate` |
 
-## The operating model
+## One workflow, all four
 
-The four pillars split cleanly along one axis: **how they scale**.
-
-- **Ingest is parallel and scales with the box.** [Storage](/v0.6/storage/)
-  — and especially the [staged bulk loader](/v0.6/storage/staged-loader)
-  — fans across a background-worker pool. Add cores and the load goes
-  faster: the staged loader takes the full 8.2-billion-triple Wikidata
-  `truthy` graph end to end (see [Scale](/v0.6/scale/)).
-- **Reasoning is single-threaded and sized to fit.**
-  [Materialization](/v0.6/inference/) and [validation](/v0.6/validation/)
-  run on one backend. The pattern, then, is: ingest the full graph in
-  parallel, carve out a right-sized slice, and reason over that slice on
-  the box you have. See [Processes & flows](/v0.6/process/) for the
-  composable verb chains, and [Roadmap](/v0.6/roadmap/) for the carving
-  surface landing across the v0.6.n line.
-
-## Anatomy of a single workflow
-
-A typical pgRDF session uses all four pillars in sequence:
+This runs on any server with pgRDF installed and `pgrdf` in
+`shared_preload_libraries` (see [Install](/v0.6/operations/install)).
+It uses inline data, so there are no files to copy.
 
 ```sql
--- 1. Storage — load the data + shapes graphs.
-SELECT pgrdf.load_turtle('/data/orders-2026-Q1.ttl', 100);
-SELECT pgrdf.load_turtle('/shapes/order-shape.ttl',  200);
+CREATE EXTENSION IF NOT EXISTS pgrdf;
 
--- 2. Inference — materialize OWL 2 RL closures on the data graph.
-SELECT pgrdf.materialize(100);
+-- 1. Storage: a data graph and a shapes graph.
+SELECT pgrdf.add_graph('https://example.com/graph/orders');
+SELECT pgrdf.add_graph('https://example.com/graph/order-shapes');
 
--- 3. Validation — check the data graph (now including inferences)
---    against the shapes graph.
-SELECT pgrdf.validate(100, 200);
+SELECT pgrdf.parse_turtle($$
+@prefix ex:   <http://example.com/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+ex:BulkOrder rdfs:subClassOf ex:Order .
+ex:o1 a ex:BulkOrder ; ex:placedBy ex:acme   ; ex:total 1500 .
+ex:o2 a ex:Order     ; ex:placedBy ex:globex ; ex:total 250 .
+ex:o3 a ex:BulkOrder ;                         ex:total 4200 .
+$$, pgrdf.graph_id('https://example.com/graph/orders'));
 
--- 4. Query — pull whatever subset of the graph your app needs.
-SELECT * FROM pgrdf.sparql(
-  'PREFIX ex: <http://example.com/>
-   SELECT ?order ?customer ?total
-     WHERE { ?order a ex:Order ;
-                    ex:placedBy ?customer ;
-                    ex:total    ?total
-             FILTER(?total > 1000) }');
+SELECT pgrdf.parse_turtle($$
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix ex: <http://example.com/> .
+ex:OrderShape a sh:NodeShape ;
+  sh:targetClass ex:Order ;
+  sh:property [ sh:path ex:placedBy ; sh:minCount 1 ] .
+$$, pgrdf.graph_id('https://example.com/graph/order-shapes'));
+
+-- 2. Reasoning: every BulkOrder is also an Order.
+SELECT pgrdf.materialize(pgrdf.graph_id('https://example.com/graph/orders'))
+       -> 'inferred_triples_written';
+-- 10
+
+-- 3. Validation: the shape targets ex:Order, which o3 only is by inference.
+SELECT r->>'focusNode' AS focus, r->>'resultMessage' AS message
+  FROM jsonb_array_elements(
+         pgrdf.validate(pgrdf.graph_id('https://example.com/graph/orders'),
+                        pgrdf.graph_id('https://example.com/graph/order-shapes'))
+         -> 'results') AS r;
+--          focus         |          message
+-- -----------------------+---------------------------
+--  http://example.com/o3 | MinCount(1) not satisfied
+
+-- 4. Query: large orders, including the inferred ones.
+SELECT sparql->>'order' AS "order", sparql->>'total' AS total
+  FROM pgrdf.sparql($$
+    PREFIX ex: <http://example.com/>
+    SELECT ?order ?total
+     WHERE { ?order a ex:Order ; ex:total ?total
+             FILTER(?total > 1000) }
+     ORDER BY ?total
+  $$);
+--          order         | total
+-- -----------------------+-------
+--  http://example.com/o1 | 1500
+--  http://example.com/o3 | 4200
 ```
 
-[**Continue — Pillar 1 · Semantic storage →**](/v0.6/storage/)
+Run `validate` before `materialize` and the graph conforms: without
+reasoning, nothing tells the validator that `o3` is an order.
+
+## How each part scales
+
+- **Loading scales with cores.** The staged loader spreads its work over
+  a pool of background workers; it has loaded the complete
+  8.2-billion-triple Wikidata `truthy` dump into one instance (see
+  [Scale & benchmarks](/v0.6/scale/)).
+- **Reasoning and validation run in one backend.** Size the graph you
+  reason over to the machine: carve the part you need into its own graph
+  with `carve_graph` (see [Graphs](/v0.6/graphs/)) and materialize that.
+  [Processes & flows](/v0.6/process/) walks through the patterns.
+
+## Beyond the four pillars
+
+<div class="icon-bullets">
+
+- <span class="material-symbols-outlined">account_tree</span> [**Graphs**](/v0.6/graphs/): inventory, copy and move, locks, and carving one graph out of another.
+- <span class="material-symbols-outlined">verified</span> [**Identity**](/v0.6/identity/): canonical digests, manifests and N-Triples export for proving what a graph contains.
+- <span class="material-symbols-outlined">fact_check</span> [**Errors and diagnostics**](/v0.6/operations/errors): SQLSTATE codes, completeness checks, settings, and what the server supports.
+
+</div>
+
+[**Take the ten-minute tour →**](/v0.6/tour) · [**Pillar 1 · Storage →**](/v0.6/storage/)

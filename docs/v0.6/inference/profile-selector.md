@@ -1,16 +1,12 @@
 ---
-title: Reasoning profile selector
-description: The profile argument on pgrdf.materialize selects RDFS or full OWL 2 RL per call — 'owl-rl' (default) or 'rdfs' (schema closures only), to bound per-graph materialization cost. Unknown profiles error, no silent fallback.
+title: Reasoning profiles
+description: The profile argument of pgrdf.materialize picks the rule set per call. 'owl-rl' (default) for full OWL 2 RL, 'rdfs' for the schema closures only. Unknown profiles refuse with SQLSTATE 22023.
 ---
 
-# Reasoning profile selector
+# Reasoning profiles
 
-> A reasoning-profile selector on `pgrdf.materialize` lets consumers
-> choose between **RDFS** and **OWL 2 RL** per call.
-
-The materialize UDF takes an optional `profile` argument:
-
-## The surface
+`pgrdf.materialize` takes an optional `profile` argument that picks the
+rule set for that call:
 
 ```sql
 pgrdf.materialize(
@@ -19,48 +15,55 @@ pgrdf.materialize(
 ) → JSONB
 ```
 
-| Profile value | Rule set |
+| Profile | Rule set |
 |---|---|
-| `'owl-rl'` (default) | OWL 2 RL — the full forward-chaining rule set documented in [OWL 2 RL rule set](/v0.6/inference/owl-rl-rules). Unchanged default; existing callers keep this behaviour without passing the argument. |
-| `'rdfs'` | RDFS closures — `rdfs:subClassOf`, `rdfs:subPropertyOf`, `rdfs:domain`, `rdfs:range`. A strict, sound, complete subset of `'owl-rl'`. Faster and cheaper per graph. |
-| any other string | Errors `materialize: unknown profile …` — **no silent fallback**. |
+| `'owl-rl'` (default) | OWL 2 RL, described in [OWL 2 RL rule set](/v0.6/inference/owl-rl-rules). |
+| `'rdfs'` | RDFS closures only: `rdfs:subClassOf`, `rdfs:subPropertyOf`, `rdfs:domain`, `rdfs:range`. A subset of `'owl-rl'`; cheaper per graph. |
+| anything else | Refuses with SQLSTATE `22023`. There is no fallback. |
+
+## Examples
+
+On the four-triple graph from the
+[worked example](/v0.6/inference/example) (Alice and Bob as engineers,
+engineers ⊑ people ⊑ agents):
 
 ```sql
--- Default: OWL 2 RL (back-compatible — no argument needed).
-SELECT pgrdf.materialize(100);
+-- Default: OWL 2 RL.
+SELECT pgrdf.materialize(pgrdf.graph_id('urn:example:people'));
+-- {..., "profile": "owl-rl", "base_triples": 4, "inferred_triples_written": 13, ...}
 
--- Bound the per-graph cost to the RDFS closures only.
-SELECT pgrdf.materialize(100, 'rdfs');
+-- RDFS closures only.
+SELECT pgrdf.materialize(pgrdf.graph_id('urn:example:people'), 'rdfs');
+-- {..., "profile": "rdfs", "base_triples": 4, "inferred_triples_written": 5,
+--       "previous_inferred_dropped": 13, ...}
 
--- Unknown profile → error, not a fallback:
-SELECT pgrdf.materialize(100, 'bogus');
--- ERROR: materialize: unknown profile "bogus" …
+-- Unknown profile.
+SELECT pgrdf.materialize(pgrdf.graph_id('urn:example:people'), 'bogus');
+-- ERROR:  22023: materialize: unknown profile "bogus" (supported: 'owl-rl', 'rdfs')
 ```
 
-The returned JSONB stats object carries a `profile` field reflecting
-the requested profile. The `'rdfs'` profile is pure pgRDF code, so its
-`reasoner_errors` array is always empty.
+`'rdfs'` writes the five subclass consequences: `ex:alice` and `ex:bob`
+as `ex:Person` and `ex:Agent`, plus `ex:Engineer rdfs:subClassOf
+ex:Agent`. It skips the `owl:Thing` typing and OWL axiomatic triples
+that `'owl-rl'` adds.
 
-Both profiles are idempotent in the same way the default call is —
-re-running drops the previously inferred rows and replaces them. See
-[Idempotence + operator safety](/v0.6/inference/idempotence).
+The `profile` field in the result echoes the rule set that ran. Each run
+replaces the previous run's inferred triples, whichever profile
+produced them: above, the `'rdfs'` run dropped the 13 triples from the
+`'owl-rl'` run. See [Idempotence and scheduling](/v0.6/inference/idempotence).
 
-## Why it matters
+## Which one to use
 
-Different workloads benefit from different rule sets:
+- **`'rdfs'`** when your queries and shapes only need the class and
+  property hierarchy, and domain and range typing. It's the cheaper
+  choice for pipelines that materialize many graphs, and one of the
+  levers for keeping a [right-sized graph](/v0.6/inference/scale)
+  inside the batch window.
+- **`'owl-rl'`** when you rely on equivalent classes or properties,
+  inverse, transitive or symmetric properties, `owl:sameAs`, or class
+  restrictions such as `owl:someValuesFrom`.
 
-- **High-throughput ingest pipelines** running many graphs an hour can
-  choose `'rdfs'` to bound the per-graph materialization cost. Because
-  reasoning is single-threaded ([#1](https://github.com/styk-tv/pgRDF/issues/1)),
-  trimming the rule set is one of the levers that keeps a
-  [right-sized graph](/v0.6/inference/scale) inside the batch window.
-- **Default consumers** keep `'owl-rl'`, the W3C-aligned middle
-  ground, with no code change.
+Pick one profile per graph and use it consistently. Mixing profiles on
+the same graph swaps its whole inferred set on every run.
 
-## <span class="material-symbols-outlined icon-orange">rocket_launch</span>Forward edge — `'owl-rl-ext'`
-
-An extended `'owl-rl-ext'` profile (OWL 2 RL plus selected DL
-extensions) is reserved on the forward backlog — see the
-[roadmap](/v0.6/roadmap/). It is not callable today: requesting it
-returns the unknown-profile error above. `'owl-rl'` and `'rdfs'` are
-the two shipped profiles.
+[**Next: Scale of reasoning →**](/v0.6/inference/scale)

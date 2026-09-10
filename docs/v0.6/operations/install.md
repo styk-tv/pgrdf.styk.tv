@@ -1,190 +1,233 @@
-# Drop-in install
+---
+title: Install
+description: Install pgRDF on PostgreSQL 18 — a two-minute Docker recipe, your own image, an existing server, a separate directory for Kubernetes, the signed OCI bundle, or from source.
+---
 
-> Three files **per-file `:ro` bind-mount** onto a stock
-> `postgres:17` image. No image rebuild. No second process.
-> Pull them from the anonymous OCI bundle, a per-PG GitHub
-> release tarball, or PGXN. K8s variants land the same files via
-> an init container. One `postgresql.conf` line is required:
-> `shared_preload_libraries = 'pgrdf'`.
+# Install
 
-The current release is **v0.6.14** on PostgreSQL 17.
+pgRDF is a PostgreSQL 18 extension: one shared library (`pgrdf.so`)
+plus its SQL and control files. Installing it means:
 
-## Three artefacts
+1. putting those files where PostgreSQL can find them;
+2. adding `pgrdf` to `shared_preload_libraries`;
+3. restarting the server;
+4. running `CREATE EXTENSION pgrdf`.
 
-Every pgRDF release ships three files per supported PG major /
-architecture. **Bind-mount each file individually as read-only**
-— never a directory mount (a directory mount would shadow the
-image's own `extension/` contents):
+::: info Requirements
+PostgreSQL **18** on Linux (x86-64 or arm64) with **glibc 2.39 or
+newer**: the official `postgres:18` Docker image, Debian 13, or
+Ubuntu 24.04 and later. musl-based systems such as Alpine are not
+supported.
+:::
 
-| File | Goes into the PG container at |
+| Route | Best for |
 |---|---|
-| `pgrdf.so` | `${pg_lib_dir}/pgrdf.so` |
-| `pgrdf.control` | `${pg_share_dir}/extension/pgrdf.control` |
-| `pgrdf--<version>.sql` | `${pg_share_dir}/extension/pgrdf--<version>.sql` |
+| [Docker in two minutes](#try-it-in-two-minutes) | Trying it out |
+| [Your own Docker image](#your-own-docker-image) | Repeatable local and CI setups |
+| [An existing server](#an-existing-postgresql-server) | VMs and bare metal |
+| [A directory of its own](#keep-pgrdf-in-its-own-directory) | Kubernetes volumes, read-only images |
+| [The signed OCI bundle](#the-signed-oci-bundle) | Supply-chain-verified deployments |
+| [From source](#from-source) | Development, other platforms |
 
-That's it. No image rebuild. No CRD. No separate service.
+## Try it in two minutes
 
-## Required `postgresql.conf` change
+No image build: copy the files into a stock `postgres:18` container
+before its first start.
 
-pgRDF **must** be listed in `shared_preload_libraries`. The
-preload runs `_PG_init()` in the postmaster context, which
-registers two shared-memory facilities that the rest of the
-extension depends on:
+```sh
+VER=0.6.34
+ARCH=$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
+curl -fsSL https://github.com/styk-tv/pgRDF/releases/download/v$VER/pgrdf-$VER-pg18-glibc-$ARCH.tar.gz | tar -xz
 
-- the **shared-memory dictionary cache** (the cross-backend term
-  cache surfaced by [`pgrdf.stats()`](/v0.6/operations/stats)), and
-- the **staged loader's background-worker pool** — the
-  multi-backend job-control segment the staged bulk importer
-  spawns its workers from.
+docker create --name pgrdf -e POSTGRES_PASSWORD=pgrdf -p 5432:5432 \
+  postgres:18 -c shared_preload_libraries=pgrdf
+docker cp pgrdf-$VER-pg18-glibc-$ARCH/lib/pgrdf.so       pgrdf:/usr/lib/postgresql/18/lib/
+docker cp pgrdf-$VER-pg18-glibc-$ARCH/share/extension/.  pgrdf:/usr/share/postgresql/18/extension/
+docker start pgrdf
 
-Without the preload, the first call into any pgRDF function
-panics with `PgAtomic was not initialized`, and the staged
-loader cannot spawn its workers.
+until docker exec pgrdf pg_isready -h localhost -U postgres -q; do sleep 1; done
+docker exec -it pgrdf psql -U postgres -c 'CREATE EXTENSION pgrdf' -c 'SELECT pgrdf.version()'
+```
+
+`docker exec -it pgrdf psql -U postgres` opens a shell. Next, take
+the [ten-minute tour](/v0.6/tour). If port 5432 is taken, change
+`-p 5432:5432` to, say, `-p 5433:5432`. `docker rm -f pgrdf` removes
+everything.
+
+## Release files
+
+Each [release](https://github.com/styk-tv/pgRDF/releases) has one
+archive per CPU architecture, plus checksums:
+
+```
+pgrdf-0.6.34-pg18-glibc-amd64.tar.gz
+pgrdf-0.6.34-pg18-glibc-arm64.tar.gz
+SHA256SUMS
+```
+
+```
+pgrdf-0.6.34-pg18-glibc-amd64/
+├── lib/pgrdf.so
+└── share/extension/
+    ├── pgrdf.control
+    ├── pgrdf--0.6.34.sql
+    └── pgrdf--<old>--<new>.sql     (upgrade scripts)
+```
+
+The current version is always listed in
+[LATEST.md](https://github.com/styk-tv/pgRDF/blob/main/LATEST.md).
+
+## Your own Docker image
+
+```dockerfile
+FROM postgres:18
+ARG PGRDF_VERSION=0.6.34
+ARG TARGETARCH
+ADD https://github.com/styk-tv/pgRDF/releases/download/v${PGRDF_VERSION}/pgrdf-${PGRDF_VERSION}-pg18-glibc-${TARGETARCH}.tar.gz /tmp/pgrdf.tar.gz
+RUN tar -xzf /tmp/pgrdf.tar.gz -C /tmp \
+ && cp /tmp/pgrdf-*/lib/pgrdf.so /usr/lib/postgresql/18/lib/ \
+ && cp /tmp/pgrdf-*/share/extension/pgrdf* /usr/share/postgresql/18/extension/ \
+ && rm -rf /tmp/pgrdf*
+CMD ["postgres", "-c", "shared_preload_libraries=pgrdf"]
+```
+
+```sh
+docker build -t my-postgres-pgrdf .
+docker run -d --name pgrdf -e POSTGRES_PASSWORD=pgrdf -p 5432:5432 my-postgres-pgrdf
+```
+
+Docker fills in `TARGETARCH`, so the same file builds on x86-64 and
+arm64. To create the extension on first start, add a script to
+`/docker-entrypoint-initdb.d/` that runs `CREATE EXTENSION pgrdf;`.
+
+## An existing PostgreSQL server
+
+```sh
+VER=0.6.34
+ARCH=amd64                       # or arm64
+curl -fLO https://github.com/styk-tv/pgRDF/releases/download/v$VER/pgrdf-$VER-pg18-glibc-$ARCH.tar.gz
+curl -fLO https://github.com/styk-tv/pgRDF/releases/download/v$VER/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+
+tar -xzf pgrdf-$VER-pg18-glibc-$ARCH.tar.gz
+cd pgrdf-$VER-pg18-glibc-$ARCH
+sudo cp lib/pgrdf.so              "$(pg_config --pkglibdir)/"
+sudo cp share/extension/pgrdf*    "$(pg_config --sharedir)/extension/"
+```
+
+Use the `pg_config` of your PostgreSQL 18 installation. On Debian and
+Ubuntu the paths are `/usr/lib/postgresql/18/lib` and
+`/usr/share/postgresql/18/extension`.
+
+Add pgRDF to `postgresql.conf`, keeping any libraries already listed,
+and **restart** the server (a reload is not enough):
 
 ```ini
-# postgresql.conf
-shared_preload_libraries = 'pgrdf'         # pgRDF alone
-# or, if pgCK is also installed (order matters — pgrdf first):
-shared_preload_libraries = 'pgrdf,pgck'
+shared_preload_libraries = 'pgrdf'
 ```
-
-A **server restart** (not a reload) is required after editing
-this line — preload happens at postmaster startup. Verify after
-restart:
-
-```sql
-SHOW shared_preload_libraries;             -- must contain 'pgrdf'
-```
-
-The `just compose-up` path below bakes this line into the bundled
-compose file; only own-Postgres installs edit `postgresql.conf`
-by hand.
-
-## No host tuning beyond the preload line
-
-New in the v0.6 line: the staged bulk loader **self-tunes** its
-`work_mem` and parallelism to the host it runs on. A full load —
-up to Wikidata scale — works **out-of-the-box on stock
-PostgreSQL** with no `postgresql.conf` hand-tuning beyond the one
-`shared_preload_libraries` line above. There are no mandatory
-planner hints, no manual `work_mem` sizing, no per-load knobs to
-set before a large ingest.
-
-## Three ways to get the artefacts
-
-### Anonymous OCI bundle
-
-The artefacts are published as an **anonymously-pullable OCI
-artifact** at `ghcr.io/styk-tv/pgrdf-bundle` — zero credentials,
-no `docker login`, no PAT:
-
-```bash
-# Multi-arch index (resolves to your platform):
-oras pull ghcr.io/styk-tv/pgrdf-bundle:0.6.14
-
-# Or pin an exact PG major + arch:
-oras pull ghcr.io/styk-tv/pgrdf-bundle:0.6.14-pg17-amd64
-```
-
-Available tags: `:0.6.14`, `:v0.6.14`, and the per-leaf
-`:0.6.14-pg17-{amd64,arm64}`. Every published digest carries a
-verifiable **SLSA Build Provenance v1** attestation, recorded in
-Sigstore's Rekor transparency log. Verify any digest before you
-trust it:
-
-```bash
-# Aggregate index (multi-arch):
-gh attestation verify oci://ghcr.io/styk-tv/pgrdf-bundle:0.6.14 \
-  --repo styk-tv/pgRDF
-
-# A specific arch leaf:
-gh attestation verify oci://ghcr.io/styk-tv/pgrdf-bundle:0.6.14-pg17-amd64 \
-  --repo styk-tv/pgRDF
-```
-
-A successful verify means the artifact was signed by GitHub's
-Fulcio CA against the OIDC token of the v0.6.14 publish workflow
-run, recorded in Rekor, with the subject digest matching the
-artifact you pulled. For reproducible deployments, **digest-pin**
-the artifact (`ghcr.io/styk-tv/pgrdf-bundle@sha256:…`) rather than
-tracking a moving tag — tagged versions are immutable on GHCR, and
-there is **no `latest` synonym** on the extension artifact: pin by
-`pg`×`arch` explicitly.
-
-### GitHub release tarballs
-
-The same artefacts ship as per-PG binary tarballs on the
-[release page](https://github.com/styk-tv/pgRDF/releases), plus a
-`SHA256SUMS`. During the PostgreSQL 17 stabilization window the
-published leaves are pg17 × `amd64`/`arm64`; the pg14/15/16
-leaves are paused (see
-[Multi-version Postgres support](/v0.6/operations/multi-pg)).
-Download, verify against `SHA256SUMS`, unpack, and per-file `:ro`
-bind-mount the three artefacts.
-
-### PGXN
-
-pgRDF is also distributed through the
-[PostgreSQL Extension Network](https://pgxn.org/):
-
-```bash
-pgxn install pgrdf
-```
-
-## Local — docker compose
-
-The repository's [`compose/`](https://github.com/styk-tv/pgRDF/tree/main/compose)
-tree contains a stock `postgres:17` compose file with the three
-artefacts bind-mounted and `shared_preload_libraries = 'pgrdf'`
-already set. From the pgRDF repo:
-
-```bash
-just build-ext        # builds pgrdf.{so,control,sql} in a Linux container
-just compose-up       # docker / podman compose up -d
-just psql             # opens a psql shell to the database
-```
-
-Inside psql:
 
 ```sql
 CREATE EXTENSION pgrdf;
-SELECT pgrdf.version();
---  → 0.6.14
 ```
 
-## Kubernetes
+## Keep pgRDF in its own directory
 
-The same three artefacts land via an **init container** that
-fetches and unpacks the release tarball into a `share/extension`
-emptyDir mount, with `shared_preload_libraries = 'pgrdf'` set on
-the postgres container's command. See
-[`SPEC.pgRDF.INSTALL.v0.2.md`](https://github.com/styk-tv/pgRDF/blob/main/specs/SPEC.pgRDF.INSTALL.v0.2.md)
-§5 for the full pod spec.
+PostgreSQL 18 can load extensions from extra directories, so the files
+don't need to go into the system paths. Unpack the archive anywhere,
+for example `/opt/pgrdf`, a mounted volume, or an init-container
+`emptyDir` in Kubernetes, and point PostgreSQL at it:
 
-## Release tarball layout
-
-```
-pgrdf-0.6.14-pg17-glibc-amd64.tar.gz
-├── lib/pgrdf.so
-├── share/extension/pgrdf.control
-├── share/extension/pgrdf--0.6.14.sql
-├── LICENSE
-├── NOTICE
-└── SHA256SUMS
+```sh
+postgres -c shared_preload_libraries=pgrdf \
+         -c 'extension_control_path=/opt/pgrdf/share:$system' \
+         -c 'dynamic_library_path=/opt/pgrdf/lib:$libdir'
 ```
 
-Downloads via the
-[release page](https://github.com/styk-tv/pgRDF/releases), or the
-equivalent OCI artifact `ghcr.io/styk-tv/pgrdf-bundle:0.6.14`.
+`/opt/pgrdf` is the unpacked archive directory, containing `lib/` and
+`share/extension/`. The same settings work in `postgresql.conf`. In
+Kubernetes, an init container can download and unpack the release
+into a shared `emptyDir`, and the stock `postgres:18` container starts
+with these three settings. No custom image is needed.
 
-## Verifying conformance
+## The signed OCI bundle
 
-After install, run the conformance checklist — all three checks
-are gated in CI by
-[`tests/regression/sql/00-smoke.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/00-smoke.sql):
+Every release is also published to GitHub Container Registry as an OCI
+artifact, holding the same files, with a verifiable SLSA
+build-provenance attestation:
 
-```bash
-psql -c "SELECT extversion FROM pg_extension WHERE extname='pgrdf';"   # ≡ release version
-psql -c "\dx pgrdf"                                                     # extension present
-psql -c "SHOW shared_preload_libraries;"                                # contains pgrdf
+```sh
+# check where it came from (GitHub CLI)
+gh attestation verify oci://ghcr.io/styk-tv/pgrdf-bundle:0.6.34 --repo styk-tv/pgRDF
+
+# fetch the files for your architecture (oras CLI) — no login needed
+oras pull ghcr.io/styk-tv/pgrdf-bundle:0.6.34-pg18-amd64      # or -arm64
 ```
+
+A successful verification means:
+
+- the artifact was built by the pgRDF release workflow from the tagged
+  commit;
+- the build was recorded in the Sigstore transparency log;
+- the digest matches what you pulled.
+
+Tags are immutable. For reproducible deployments, pin the digest
+listed in [LATEST.md](https://github.com/styk-tv/pgRDF/blob/main/LATEST.md).
+
+## From source
+
+Building needs Rust (1.96+) and `cargo-pgrx` 0.19.2. See
+[INSTALL.md](https://github.com/styk-tv/pgRDF/blob/main/INSTALL.md) in
+the repository, and [Development](/v0.6/internals/development) for the
+Docker-based build.
+
+## Check the installation
+
+```sql
+SELECT pgrdf.version(), pgrdf.build_id(),
+       (SELECT extversion FROM pg_extension WHERE extname = 'pgrdf');
+--  version | build_id | extversion
+-- ---------+----------+------------
+--  0.6.34  | v0.6.34  | 0.6.34
+
+SELECT pgrdf.stats() -> 'shmem_ready';   -- true when shared_preload_libraries is set
+```
+
+## Using pgRDF from an application role
+
+`CREATE EXTENSION` needs a superuser; your application doesn't have to
+be one. pgRDF keeps its data in tables in the `pgrdf` schema, and its
+functions run with the caller's privileges:
+
+```sql
+GRANT USAGE ON SCHEMA pgrdf TO app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA pgrdf TO app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA pgrdf TO app;
+```
+
+- Creating a graph (`add_graph`) also creates a table partition. Do
+  that as the extension owner, or additionally grant `CREATE` on
+  schema `pgrdf`.
+- For a read-only role, grant only `USAGE` and `SELECT`.
+- The file loaders (`load_turtle` and variants) read files from the
+  database server's filesystem. Give write access only to roles you
+  trust with that.
+
+## Upgrading
+
+1. Install the new release's files (any route above).
+2. Restart PostgreSQL.
+3. In every database that uses pgRDF: `ALTER EXTENSION pgrdf UPDATE;`
+4. Check that `version()`, `build_id()` and `extversion` agree.
+
+Upgrade scripts cover 0.6.22 and later, and your graphs stay in place.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `stats() -> 'shmem_ready'` is `false` | `pgrdf` is missing from `shared_preload_libraries`, or the server wasn't restarted. Most functions still work, but the shared caches and the parallel staged loader don't. |
+| Server won't start: `could not access file "pgrdf"` | The library isn't where PostgreSQL looks. Check the copy step, or `dynamic_library_path`. |
+| `could not load library … GLIBC_2.39 not found` | The system's glibc is too old. Use Debian 13, Ubuntu 24.04+, or the `postgres:18` image. |
+| `CREATE EXTENSION` can't find `pgrdf.control` | The `share/extension` files are missing, or went into a different PostgreSQL installation. |
+| `version()` and `extversion` differ | New files installed but the database not updated. Run `ALTER EXTENSION pgrdf UPDATE`. |
+| Alpine-based image | Not supported (musl). Use `postgres:18`. |

@@ -1,130 +1,162 @@
 ---
-title: GRAPH clause — named-graph scoping
-description: SPARQL GRAPH iri{...} and GRAPH ?g{...} for named-graph scoping in pgRDF. Composition with OPTIONAL, UNION, MINUS supported.
+title: GRAPH — query named graphs
+description: Scope SPARQL patterns in pgRDF to one named graph with GRAPH <iri> { … }, or find which graphs match with GRAPH ?g { … }. FROM and FROM NAMED are ignored; use GRAPH.
 ---
 
-# GRAPH — named-graph scoping
+# GRAPH — query named graphs
 
-> Two shapes — literal IRI and variable — both first-class.
-> Both compose with OPTIONAL, UNION, MINUS.
+Every triple in pgRDF lives in a graph (see
+[Managing graphs](/v0.6/graphs/)). A pattern without `GRAPH` matches
+across all of them, including the default graph. `GRAPH` narrows it
+down.
 
-## Two forms
-
-| Form | Meaning |
+| Form | Matches |
 |---|---|
-| **`GRAPH <iri> { … }`** | Restrict the inner pattern to exactly the graph bound to `<iri>` in `_pgrdf_graphs`. |
-| **`GRAPH ?g { … }`** | Evaluate the inner pattern against **every** non-default graph; bind `?g` to each matching graph's IRI. |
+| `GRAPH <iri> { … }` | Only the graph with that IRI. An IRI that names no graph matches nothing. |
+| `GRAPH ?g { … }` | Each named graph in turn, with `?g` bound to its IRI. The default graph is not included. |
+| No `GRAPH` | All graphs, including the default graph. |
 
-Both compile to a `WHERE _pgrdf_quads.graph_id = …` predicate on
-top of the inner BGP's hexastore scan, so the SQL planner picks
-the right index and join order.
+The default graph's IRI is `urn:pgrdf:graph:0`, so
+`GRAPH <urn:pgrdf:graph:0> { … }` reads only the default graph.
 
-## Why you'd use it
+::: warning FROM and FROM NAMED are ignored
+`FROM <iri>` and `FROM NAMED <iri>` are accepted but currently have no
+effect: the query still runs over all graphs. Use `GRAPH` to choose
+graphs.
+:::
 
-- **Project managers** — multi-graph datasets are first-class:
-  separate graphs per tenant, per snapshot, per ontology version.
-  Querying them is one extra clause in the SPARQL, not a separate
-  endpoint.
-- **Data scientists** — diff a live graph against a frozen
-  snapshot in the same SPARQL call with two GRAPH clauses, or
-  collect "which graphs contain this triple?" with `GRAPH ?g`.
-- **Ontologists** — keep imported vocabularies in their own
-  graphs; reference each explicitly when combining instance and
-  schema knowledge.
-- **Backend engineers** — graph identity is part of the query,
-  not a connection-pool-level setting. Same SPARQL, different
-  IRI, different scope.
-- **Operators** — partition routing is a planner-level
-  predicate; per-graph queries hit only the partition they
-  target.
+## Example data
 
-## Literal-IRI form
+Two small graphs, next to the people graph from the
+[sample data](/v0.6/query/#sample-data):
 
 ```sql
--- Bind a graph IRI once.
-SELECT pgrdf.add_graph(7, 'http://example.org/g1');
-
--- Then query that graph by IRI.
-SELECT * FROM pgrdf.sparql(
-  'SELECT ?s ?p ?o
-     WHERE { GRAPH <http://example.org/g1> { ?s ?p ?o } }');
+SELECT pgrdf.add_graph('http://example.org/g1');
+SELECT pgrdf.add_graph('http://example.org/g2');
+SELECT pgrdf.parse_turtle('@prefix ex: <http://example.org/> . ex:a ex:p "in g1" .',
+                          pgrdf.graph_id('http://example.org/g1'));
+SELECT pgrdf.parse_turtle('@prefix ex: <http://example.org/> . ex:a ex:p "in g2" . ex:b ex:p "only g2" .',
+                          pgrdf.graph_id('http://example.org/g2'));
 ```
 
-The IRI is resolved to a `graph_id` at translate time. An
-unknown IRI yields zero solutions (the partition doesn't exist).
+Remove them afterwards with `SELECT pgrdf.drop_graph('http://example.org/g1');`
+and the same for `g2`.
 
-## Variable form
-
-`GRAPH ?g { … }` projects the matching graph's IRI as a
-solution variable. Useful when you want to know **which**
-graph(s) answered the question.
+## One graph
 
 ```sql
-SELECT pgrdf.add_graph(1, 'http://example.org/g1');
-SELECT pgrdf.add_graph(2, 'http://example.org/g2');
-SELECT pgrdf.parse_turtle('@prefix ex: <http://e.com/>. ex:a ex:p "in g1".', 1);
-SELECT pgrdf.parse_turtle('@prefix ex: <http://e.com/>. ex:a ex:p "in g2".', 2);
-
--- "Which graphs assert ex:a ex:p ?o, and what value did they give?"
-SELECT * FROM pgrdf.sparql(
-  'PREFIX ex: <http://e.com/>
-   SELECT ?g ?o WHERE { GRAPH ?g { ex:a ex:p ?o } }');
---  → {"g": "http://example.org/g1", "o": "in g1"}
---  → {"g": "http://example.org/g2", "o": "in g2"}
+SELECT * FROM pgrdf.sparql($$
+  SELECT ?s ?o
+  WHERE { GRAPH <http://example.org/g1> { ?s ?p ?o } }
+$$);
+--  {"o": "in g1", "s": "http://example.org/a"}
 ```
 
-## Composition with OPTIONAL / UNION / MINUS
+## Which graphs match
 
-GRAPH clauses compose naturally with all the
-solution-combining operators. The inner BGP is scoped to the
-named graph; the outer combinator works exactly as it would
-against the default graph.
+`GRAPH ?g` tells you where each answer came from:
+
+```sql
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex: <http://example.org/>
+  SELECT ?g ?o WHERE { GRAPH ?g { ex:a ex:p ?o } }
+  ORDER BY ?g
+$$);
+--  {"g": "http://example.org/g1", "o": "in g1"}
+--  {"g": "http://example.org/g2", "o": "in g2"}
+```
+
+Combined with an aggregate, it counts triples per graph:
+
+```sql
+SELECT * FROM pgrdf.sparql($$
+  SELECT ?g (COUNT(*) AS ?n)
+  WHERE { GRAPH ?g { ?s ?p ?o } }
+  GROUP BY ?g ORDER BY ?g
+$$);
+--  {"g": "http://example.org/g1", "n": "1"}
+--  {"g": "http://example.org/g2", "n": "2"}
+--  {"g": "http://example.org/people", "n": "14"}
+```
+
+## Combining with OPTIONAL, UNION and MINUS
 
 ### OPTIONAL inside GRAPH
 
 ```sql
--- "For each named graph, every subject with foaf:name and
--- optionally a foaf:mbox."
-SELECT * FROM pgrdf.sparql(
-  'PREFIX foaf: <http://xmlns.com/foaf/0.1/>
-   SELECT ?g ?s ?n ?m
-     WHERE { GRAPH ?g {
-               ?s foaf:name ?n
-               OPTIONAL { ?s foaf:mbox ?m }
-             } }');
+SELECT * FROM pgrdf.sparql($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  SELECT ?g ?name ?mbox
+  WHERE { GRAPH ?g { ?s foaf:name ?name
+                     OPTIONAL { ?s foaf:mbox ?mbox } } }
+  ORDER BY ?name
+$$);
+--  {"g": "http://example.org/people", "mbox": "mailto:alice@example.org", "name": "Alice"}
+--  {"g": "http://example.org/people", "mbox": null, "name": "Bob"}
+--  {"g": "http://example.org/people", "mbox": "mailto:carol@example.org", "name": "Carol"}
 ```
 
-### UNION across two literal GRAPHs
+### UNION across two graphs {#union-across-two-graphs}
 
 ```sql
--- Combine two named graphs' contribution into one result.
-SELECT * FROM pgrdf.sparql(
-  'PREFIX ex: <http://e.com/>
-   SELECT ?s ?o
-     WHERE { { GRAPH <http://example.org/g1> { ?s ex:p ?o } }
-             UNION
-             { GRAPH <http://example.org/g2> { ?s ex:p ?o } } }');
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex: <http://example.org/>
+  SELECT ?s ?o
+  WHERE { { GRAPH <http://example.org/g1> { ?s ex:p ?o } }
+          UNION
+          { GRAPH <http://example.org/g2> { ?s ex:p ?o } } }
+  ORDER BY ?o
+$$);
+--  {"o": "in g1", "s": "http://example.org/a"}
+--  {"o": "in g2", "s": "http://example.org/a"}
+--  {"o": "only g2", "s": "http://example.org/b"}
 ```
 
-### MINUS to subtract a snapshot
+### MINUS to subtract one graph from another {#minus-to-subtract-one-graph-from-another}
+
+Subjects in `g2` that `g1` doesn't mention, the way you'd compare a
+graph with an earlier snapshot:
 
 ```sql
--- "Subjects present in production but not in last week's snapshot."
-SELECT * FROM pgrdf.sparql(
-  'SELECT ?s
-     WHERE { GRAPH <http://example.org/prod>     { ?s a <http://e.com/T> }
-             MINUS
-             { GRAPH <http://example.org/snap-w34> { ?s a <http://e.com/T> } } }');
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex: <http://example.org/>
+  SELECT ?s
+  WHERE { GRAPH <http://example.org/g2> { ?s ex:p ?o }
+          MINUS { GRAPH <http://example.org/g1> { ?s ex:p ?o2 } } }
+$$);
+--  {"s": "http://example.org/b"}
 ```
 
-## Tests
+## Choosing graphs by list {#choosing-graphs-by-list}
 
-- [`tests/regression/sql/78-sparql-graph-literal-iri.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/78-sparql-graph-literal-iri.sql) — literal IRI form.
-- [`tests/w3c-sparql/`](https://github.com/styk-tv/pgRDF/tree/main/tests/w3c-sparql) — conformance fixtures for `GRAPH { … }` (slice 111).
-- [`tests/regression/sql/`](https://github.com/styk-tv/pgRDF/tree/main/tests/regression/sql) — GRAPH composition with OPTIONAL/UNION/MINUS (slice 112).
+`VALUES ?g { … }` and `FILTER(?g = …)` on the variable of `GRAPH ?g`
+are refused with an error. Either name each graph in a `UNION` (as in
+[UNION across two graphs](#union-across-two-graphs)), or query all
+graphs with `GRAPH ?g` and keep the ones you want in SQL:
+
+```sql
+SELECT sparql
+  FROM pgrdf.sparql($$
+    PREFIX ex: <http://example.org/>
+    SELECT ?g ?o WHERE { GRAPH ?g { ex:a ex:p ?o } }
+  $$)
+ WHERE sparql->>'g' IN ('http://example.org/g1', 'http://example.org/g2')
+ ORDER BY 1;
+--  {"g": "http://example.org/g1", "o": "in g1"}
+--  {"g": "http://example.org/g2", "o": "in g2"}
+```
+
+## In updates
+
+`GRAPH <iri> { … }` works in the templates and patterns of
+[SPARQL UPDATE](/v0.6/query/update) too, and `WITH <iri>` scopes a
+whole update to one graph. Check
+[which graph an update writes to](/v0.6/query/update#which-graph-an-update-reads-and-writes)
+before running one.
 
 ## See also
 
-- [Named graphs (IRI ↔ id mapping)](/v0.6/storage/named-graphs).
-- [Per-graph LIST partitions](/v0.6/storage/graph-partitions).
-- [Graph lifecycle UDFs](/v0.6/storage/lifecycle).
+- [Managing graphs](/v0.6/graphs/): create, inspect, copy, lock and
+  drop graphs.
+- [Named graphs](/v0.6/storage/named-graphs): how graph IRIs map to
+  ids.

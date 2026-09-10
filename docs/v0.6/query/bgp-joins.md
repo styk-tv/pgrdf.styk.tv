@@ -1,42 +1,57 @@
 # BGP joins
 
-> N triple patterns with shared variables compile to N-way
-> self-joins of `_pgrdf_quads`, using the right hexastore index
-> per pattern.
+A **basic graph pattern** (BGP) is a group of triple patterns that must
+all match. When patterns share a variable, pgRDF joins them on it, and
+PostgreSQL's planner chooses the join order and indexes.
 
-## What it does
-
-A SPARQL **Basic Graph Pattern** (BGP) is a list of triple patterns
-that all must match. Shared variables across patterns become
-**join conditions**. pgRDF translates the BGP to SQL self-joins on
-the dictionary-encoded quad table, with each pattern's bound-variable
-shape determining which of the three hexastore indexes (SPO / POS /
-OSP) the planner uses.
-
-## Why you'd use it
-
-- **Data scientists** — write graph-shaped joins as SPARQL; let
-  pgRDF translate to SQL and let Postgres' planner execute.
-- **Ontologists** — express composite class membership patterns
-  ("an `ex:Engineer` who also `foaf:knows` an `ex:Manager`") with
-  the canonical pattern language.
+Examples use the [sample data](/v0.6/query/#sample-data).
 
 ## Example
 
+People who have both a name and a mailbox:
+
 ```sql
-SELECT * FROM pgrdf.sparql(
-  'PREFIX foaf: <http://xmlns.com/foaf/0.1/>
-   SELECT ?p ?n ?m
-     WHERE { ?p foaf:name ?n .
-             ?p foaf:mbox ?m }');
---  → {"p": "http://example.com/alice", "n": "Alice", "m": "mailto:a@x"}
+SELECT * FROM pgrdf.sparql($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  SELECT ?p ?name ?mbox
+  WHERE { ?p foaf:name ?name .
+          ?p foaf:mbox ?mbox }
+  ORDER BY ?name
+$$);
+--  {"p": "http://example.org/alice", "mbox": "mailto:alice@example.org", "name": "Alice"}
+--  {"p": "http://example.org/carol", "mbox": "mailto:carol@example.org", "name": "Carol"}
 ```
 
-The shared variable `?p` across both patterns becomes an inner
-join on `subject_id`.
+`?p` appears in both patterns, so only subjects that have **both**
+properties are returned. Bob has a name but no mailbox, so he is left
+out; use [OPTIONAL](/v0.6/query/optional) to keep him.
 
-## Tests
+## Shorthand
 
-- [`tests/w3c-sparql/01-basic-bgp/`](https://github.com/styk-tv/pgRDF/blob/main/tests/w3c-sparql/01-basic-bgp/)
-- [`tests/regression/sql/31-sparql-bgp.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/31-sparql-bgp.sql)
-- [`tests/regression/sql/32-sparql-multipattern.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/32-sparql-multipattern.sql)
+Turtle-style abbreviations work in `WHERE`:
+
+| Write | Means |
+|---|---|
+| `?p foaf:name ?name ; ex:age ?age` | `;` repeats the subject |
+| `?p foaf:knows ex:bob , ex:carol` | `,` repeats the subject and predicate |
+| `?p a foaf:Person` | `a` is `rdf:type` |
+
+```sql
+SELECT * FROM pgrdf.sparql($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  PREFIX ex:   <http://example.org/>
+  SELECT ?p WHERE { ?p foaf:knows ex:bob , ex:carol }
+$$);
+--  {"p": "http://example.org/alice"}
+```
+
+## Things to know
+
+- A pattern without a `GRAPH` clause matches across **all** graphs,
+  including the default graph. To look in one graph, use
+  [`GRAPH <iri> { … }`](/v0.6/query/graph-clause).
+- Use variables, not blank nodes: `_:x` or `[]` in a query pattern is
+  refused with an error.
+- A path such as `?s foaf:knows/foaf:name ?n` is not supported; write
+  it as two patterns joined on a variable:
+  `?s foaf:knows ?friend . ?friend foaf:name ?n`.

@@ -174,11 +174,15 @@
    the Material Symbols inline utility; the icon name is the
    content. Keeps the sidebar in sync with the page H1 vocabulary
    without writing a custom theme component. */
-.VPSidebarItem a.link[href$="/v0.5/storage/"] .text::before,
-.VPSidebarItem a.link[href$="/v0.5/query/"] .text::before,
-.VPSidebarItem a.link[href$="/v0.5/inference/"] .text::before,
-.VPSidebarItem a.link[href$="/v0.5/validation/"] .text::before,
-.VPSidebarItem a.link[href$="/v0.5/operations/"] .text::before {
+.VPSidebarItem a.link[href$="/v0.6/storage/"] .text::before,
+.VPSidebarItem a.link[href$="/v0.6/query/"] .text::before,
+.VPSidebarItem a.link[href$="/v0.6/inference/"] .text::before,
+.VPSidebarItem a.link[href$="/v0.6/validation/"] .text::before,
+.VPSidebarItem a.link[href$="/v0.6/graphs/"] .text::before,
+.VPSidebarItem a.link[href$="/v0.6/identity/"] .text::before,
+.VPSidebarItem a.link[href$="/v0.6/operations/"] .text::before,
+.VPSidebarItem a.link[href$="/v0.6/internals/"] .text::before,
+.VPSidebarItem a.link[href$="/v0.6/tour"] .text::before {
   font-family: 'Material Symbols Outlined';
   font-weight: normal;
   font-size: 1.1em;
@@ -188,48 +192,22 @@
   font-variation-settings: 'wght' 300, 'opsz' 24;
   color: var(--vp-c-brand-1);
 }
-.VPSidebarItem a.link[href$="/v0.5/storage/"]     .text::before { content: 'storage'; }
-.VPSidebarItem a.link[href$="/v0.5/query/"]       .text::before { content: 'search'; }
-.VPSidebarItem a.link[href$="/v0.5/inference/"]   .text::before { content: 'psychology'; }
-.VPSidebarItem a.link[href$="/v0.5/validation/"]  .text::before { content: 'verified'; }
-.VPSidebarItem a.link[href$="/v0.5/operations/"]  .text::before {
+.VPSidebarItem a.link[href$="/v0.6/storage/"]     .text::before { content: 'storage'; }
+.VPSidebarItem a.link[href$="/v0.6/query/"]       .text::before { content: 'search'; }
+.VPSidebarItem a.link[href$="/v0.6/inference/"]   .text::before { content: 'psychology'; }
+.VPSidebarItem a.link[href$="/v0.6/validation/"]  .text::before { content: 'fact_check'; }
+.VPSidebarItem a.link[href$="/v0.6/graphs/"]      .text::before { content: 'account_tree'; }
+.VPSidebarItem a.link[href$="/v0.6/identity/"]    .text::before { content: 'verified'; }
+.VPSidebarItem a.link[href$="/v0.6/tour"]         .text::before { content: 'rocket_launch'; }
+.VPSidebarItem a.link[href$="/v0.6/operations/"]  .text::before,
+.VPSidebarItem a.link[href$="/v0.6/internals/"]   .text::before {
   content: 'build';
   color: var(--vp-c-text-2);
 }
 
-/* Sidebar — status icons on the roadmap + iconography links so the
-   nav surface mirrors the in-page vocabulary. */
-.VPSidebarItem a.link[href$="/v0.5/query/roadmap"] .text::before {
-  font-family: 'Material Symbols Outlined';
-  content: 'rocket_launch';
-  margin-right: 0.45em;
-  font-size: 1em;
-  vertical-align: -0.15em;
-  color: #e8a23a;
-  font-variation-settings: 'wght' 300, 'opsz' 24;
-}
-.VPSidebarItem a.link[href$="/v0.5/iconography"] .text::before {
-  font-family: 'Material Symbols Outlined';
-  content: 'bolt';
-  margin-right: 0.45em;
-  font-size: 1em;
-  vertical-align: -0.15em;
-  color: var(--vp-c-brand-1);
-  font-variation-settings: 'wght' 300, 'opsz' 24;
-}
-.VPSidebarItem a.link[href$="/v0.5/training"] .text::before {
-  font-family: 'Material Symbols Outlined';
-  content: 'auto_stories';
-  margin-right: 0.45em;
-  font-size: 1em;
-  vertical-align: -0.15em;
-  color: var(--vp-c-brand-1);
-  font-variation-settings: 'wght' 300, 'opsz' 24;
-}
-
 /* The lifecycle UDF group gets a tiny build accent at the
    collapsed-group header (text comes from the sidebar config). */
-.VPSidebarItem .group-title-wrapper[data-text="Graph lifecycle UDFs"] .text::before {
+.VPSidebarItem .group-title-wrapper[data-text="Graph lifecycle"] .text::before {
   font-family: 'Material Symbols Outlined';
   content: 'build';
   margin-right: 0.45em;

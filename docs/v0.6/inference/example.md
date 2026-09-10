@@ -1,109 +1,136 @@
 ---
 title: Worked example — subclass chain
-description: A two-hop rdfs:subClassOf materialization you can copy-paste into psql — load, materialize, query, and inspect the inferred vs base breakdown.
+description: A two-step rdfs:subClassOf chain you can paste into psql. Load it, materialize, query the inferred types, see the asserted/inferred split, and refresh after an edit.
 ---
 
 # Worked example — subclass chain
 
-A two-hop `rdfs:subClassOf` example you can copy-paste into psql and
-watch run end-to-end.
+A two-step `rdfs:subClassOf` chain you can paste into psql and watch
+run end to end.
 
 ## Setup
 
 ```sql
-SELECT pgrdf.add_graph(100);
+SELECT pgrdf.add_graph('urn:example:people');
 
 SELECT pgrdf.parse_turtle('
 @prefix ex:   <http://example.com/> .
-@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 
 ex:Engineer rdfs:subClassOf ex:Person .
 ex:Person   rdfs:subClassOf ex:Agent .
-ex:alice    rdf:type        ex:Engineer .
-', 100);
---  → 3
+ex:alice    a               ex:Engineer .
+', pgrdf.graph_id('urn:example:people'));
+-- → 3
 ```
 
-Three things are stated explicitly. Without materialization, a query
-asking "what types does Alice have?" returns only the one that was
-asserted directly:
+Three triples are asserted. Before materialization, asking for Alice's
+types returns only the one stated directly:
 
 ```sql
-SELECT * FROM pgrdf.sparql(
-  'PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-   PREFIX ex:   <http://example.com/>
-   SELECT ?c WHERE { ex:alice rdf:type ?c }');
---  → {"c": "http://example.com/Engineer"}
+SELECT * FROM pgrdf.sparql('
+  PREFIX ex: <http://example.com/>
+  SELECT ?c WHERE { ex:alice a ?c }');
+--  {"c": "http://example.com/Engineer"}
 ```
 
 ## Materialize
 
 ```sql
-SELECT pgrdf.materialize(100);
+SELECT jsonb_pretty(pgrdf.materialize(pgrdf.graph_id('urn:example:people')));
 ```
 
 ```json
 {
-  "base_triples":              3,
-  "inferred_triples_written":  11,
-  "previous_inferred_dropped": 0,
-  "profile":                   "owl-rl",
-  "reasoner_errors":           [],
-  "elapsed_ms":                12.3
+    "diff_ms": 0.002,
+    "load_ms": 0.386,
+    "profile": "owl-rl",
+    "write_ms": 0.276,
+    "reason_ms": 0.096,
+    "analyze_ms": 0.202,
+    "elapsed_ms": 1.075,
+    "base_triples": 3,
+    "auto_analyzed": true,
+    "reasoner_errors": [],
+    "inferred_triples_written": 10,
+    "previous_inferred_dropped": 0
 }
 ```
 
-The reasoner emits 11 new triples. (The exact count varies with the
-OWL 2 RL closure — it includes RDFS-style class declarations like
-`ex:Person rdf:type rdfs:Class`, plus the transitive type
-assertions.)
+The reasoner added 10 triples:
+
+- `ex:Engineer rdfs:subClassOf ex:Agent`, the transitive step;
+- `ex:alice a ex:Person` and `ex:alice a ex:Agent`;
+- `owl:Thing` typing for `ex:alice`, `ex:Engineer` and `ex:Person`;
+- four OWL axiomatic triples about `owl:Thing` and `owl:Nothing`.
+
+Timings vary by machine. The field meanings are on the
+[Reasoning](/v0.6/inference/#the-return-value) page.
 
 ## Query again
 
 ```sql
-SELECT * FROM pgrdf.sparql(
-  'PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-   PREFIX ex:   <http://example.com/>
-   SELECT ?c WHERE { ex:alice rdf:type ?c }');
---  → {"c": "http://example.com/Engineer"}   ← base
---  → {"c": "http://example.com/Person"}     ← inferred
---  → {"c": "http://example.com/Agent"}      ← inferred
+SELECT * FROM pgrdf.sparql('
+  PREFIX ex: <http://example.com/>
+  SELECT ?c WHERE { ex:alice a ?c }');
+--  {"c": "http://example.com/Engineer"}
+--  {"c": "http://www.w3.org/2002/07/owl#Thing"}
+--  {"c": "http://example.com/Person"}
+--  {"c": "http://example.com/Agent"}
 ```
 
-The transitive subclass chain is now queryable as flat rows. Your
-application can ask "is Alice an Agent?" and get yes, without
-implementing the closure itself.
+The subclass chain is now queryable as ordinary triples. Your
+application can ask "is Alice an Agent?" and get yes without computing
+the closure itself.
 
-## Inspect the breakdown
+## See the split
+
+`graph_inventory()` counts asserted and inferred triples separately:
 
 ```sql
--- See which rows are inferred vs. base.
-SELECT
-    d_p.value AS predicate,
-    d_o.value AS object,
-    q.is_inferred
-  FROM pgrdf._pgrdf_quads q
-  JOIN pgrdf._pgrdf_dictionary d_s ON d_s.id = q.subject_id
-  JOIN pgrdf._pgrdf_dictionary d_p ON d_p.id = q.predicate_id
-  JOIN pgrdf._pgrdf_dictionary d_o ON d_o.id = q.object_id
-  WHERE q.graph_id = 100
-    AND d_s.value = 'http://example.com/alice'
-  ORDER BY q.is_inferred;
+SELECT iri, asserted, inferred, materialization
+  FROM pgrdf.graph_inventory()
+ WHERE iri = 'urn:example:people';
+--         iri        | asserted | inferred | materialization
+-- -------------------+----------+----------+-----------------
+--  urn:example:people |        3 |       10 | current
 ```
 
-## Re-run is safe
+`export_graph` returns only what you asserted, as canonical N-Triples:
 
 ```sql
-SELECT pgrdf.materialize(100);
--- Same result. is_inferred=TRUE rows are dropped + re-emitted.
--- base_triples and the inferred count stay stable.
+SELECT * FROM pgrdf.export_graph(pgrdf.graph_id('urn:example:people'));
+-- <http://example.com/Engineer> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <http://example.com/Person> .
+-- <http://example.com/Person> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <http://example.com/Agent> .
+-- <http://example.com/alice> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.com/Engineer> .
 ```
 
-See [Idempotence + operator safety](/v0.6/inference/idempotence) for
-the contract.
+## Re-run, then refresh after an edit
 
-## Tests
+Running it again replaces the inferred set. It doesn't add to it:
 
-- [`tests/regression/sql/60-materialize-owl-rl.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/60-materialize-owl-rl.sql)
-- [`tests/regression/sql/61-materialize-then-sparql.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/61-materialize-then-sparql.sql)
+```sql
+SELECT pgrdf.materialize(pgrdf.graph_id('urn:example:people'));
+-- {..., "base_triples": 3, "inferred_triples_written": 10, "previous_inferred_dropped": 10}
+```
+
+Add an asserted triple and the graph reads `stale` until you
+materialize again:
+
+```sql
+SELECT pgrdf.parse_turtle('@prefix ex: <http://example.com/> . ex:bob a ex:Engineer .',
+                          pgrdf.graph_id('urn:example:people'));
+
+SELECT materialization FROM pgrdf.graph_inventory() WHERE iri = 'urn:example:people';
+-- stale
+
+SELECT pgrdf.materialize(pgrdf.graph_id('urn:example:people'));
+-- {..., "base_triples": 4, "inferred_triples_written": 13, "previous_inferred_dropped": 10}
+```
+
+Bob picks up the same three inferred types as Alice.
+
+See [Idempotence and scheduling](/v0.6/inference/idempotence) for
+running this from a scheduled job.
+
+[**Next: OWL 2 RL rule set →**](/v0.6/inference/owl-rl-rules)

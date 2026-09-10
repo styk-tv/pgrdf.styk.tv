@@ -1,114 +1,138 @@
 ---
-title: Graph lifecycle UDFs — drop / clear / copy / move
-description: Four partition-level primitives for managing named graphs in pgRDF — drop_graph, clear_graph, copy_graph, move_graph.
+title: Graph lifecycle — drop / clear / copy / move
+description: Four whole-graph operations in pgRDF (drop_graph, clear_graph, copy_graph, move_graph), each taking graph IRIs or ids and running inside your transaction.
 ---
 
-# Graph lifecycle UDFs
+# Graph lifecycle
 
-> Four partition-level primitives — `drop_graph`, `clear_graph`,
-> `copy_graph`, `move_graph` — that manage a named graph as a
-> first-class lifecycle unit, not a row-by-row table.
+> Four whole-graph operations (`drop_graph`, `clear_graph`,
+> `copy_graph` and `move_graph`) that manage a named graph as one unit
+> instead of row by row.
 
 ## What it does
 
-The lifecycle UDFs treat each named graph as the partition-level
-object it really is. They all return `BIGINT` and share the same
-stable error-prefix contract. Each one ships **both a BIGINT id
-overload and an IRI `TEXT` overload** in v0.5.0 — the IRI form
-resolves through [`_pgrdf_graphs`](/v0.6/storage/named-graphs)
-and then delegates to the id form, so the semantics are
-identical:
+Each operation takes graph **IRIs** (recommended) or graph **ids**, and
+returns the number of triples it touched.
 
-|   | UDF | Signatures | What it does |
+|   | Function | Signatures | What it does |
 |---|---|---|---|
-| <span class="material-symbols-outlined icon-orange">delete_forever</span> | **[`drop_graph`](/v0.6/storage/drop-graph)** | `pgrdf.drop_graph(id BIGINT, cascade BOOLEAN DEFAULT TRUE) → BIGINT`<br>`pgrdf.drop_graph(iri TEXT, cascade BOOLEAN DEFAULT TRUE) → BIGINT` | DETACH + DROP the LIST partition; remove the `_pgrdf_graphs` row. Returns pre-drop triple count. |
-| <span class="material-symbols-outlined">layers_clear</span> | **[`clear_graph`](/v0.6/storage/clear-graph)** | `pgrdf.clear_graph(id BIGINT) → BIGINT`<br>`pgrdf.clear_graph(iri TEXT) → BIGINT` | `TRUNCATE ONLY` the partition. Partition + IRI binding survive. Returns rows-removed count. |
-| <span class="material-symbols-outlined">content_copy</span> | **[`copy_graph`](/v0.6/storage/copy-graph)** | `pgrdf.copy_graph(src BIGINT, dst BIGINT) → BIGINT`<br>`pgrdf.copy_graph(src TEXT, dst TEXT) → BIGINT` | `INSERT INTO … SELECT` every row from `src` to `dst`. Auto-creates `dst` if missing. Returns count copied. |
-| <span class="material-symbols-outlined">swap_horiz</span> | **[`move_graph`](/v0.6/storage/move-graph)** | `pgrdf.move_graph(src BIGINT, dst BIGINT) → BIGINT`<br>`pgrdf.move_graph(src TEXT, dst TEXT) → BIGINT` | Composes `copy_graph(src, dst)` + `drop_graph(src, cascade => TRUE)` in the caller's transaction. Returns count moved. |
+| <span class="material-symbols-outlined icon-orange">delete_forever</span> | **[`drop_graph`](/v0.6/storage/drop-graph)** | `drop_graph(iri TEXT, cascade BOOLEAN DEFAULT TRUE)`<br>`drop_graph(id BIGINT, cascade BOOLEAN DEFAULT TRUE)` | Removes the graph, its triples and its IRI. |
+| <span class="material-symbols-outlined">layers_clear</span> | **[`clear_graph`](/v0.6/storage/clear-graph)** | `clear_graph(iri TEXT)`<br>`clear_graph(id BIGINT)` | Removes every triple; the graph, its id and its IRI stay. |
+| <span class="material-symbols-outlined">content_copy</span> | **[`copy_graph`](/v0.6/storage/copy-graph)** | `copy_graph(src_iri TEXT, dst_iri TEXT)`<br>`copy_graph(src BIGINT, dst BIGINT)` | Appends every triple of `src`, inferred included, into `dst`. |
+| <span class="material-symbols-outlined">swap_horiz</span> | **[`move_graph`](/v0.6/storage/move-graph)** | `move_graph(src_iri TEXT, dst_iri TEXT)`<br>`move_graph(src BIGINT, dst BIGINT)` | Moves every triple into an **empty** `dst`, then drops `src`. |
 
-All four are **idempotent on absent inputs** (return 0, no error),
-all four reject **negative ids** with a stable prefix, and all
-four cooperate with the [`_pgrdf_graphs`](/v0.6/storage/named-graphs)
-IRI-mapping table so the IRI surface stays consistent across
-mutations.
+All four return `BIGINT`: the number of triples dropped, cleared,
+copied or moved.
+
+What they have in common:
+
+- **Transactional.** They run in your transaction; a `ROLLBACK` undoes
+  them.
+- **IRI forms refuse unknown IRIs** with `42704`, which catches typos.
+  To copy or move by IRI, create the destination with
+  `pgrdf.add_graph(iri)` first.
+- **Id forms are lenient.** An id with no graph behind it returns `0`,
+  and `copy_graph` / `move_graph` create a missing destination named
+  `urn:pgrdf:graph:<id>`.
+- **Locked graphs refuse** with `55P03`. See
+  [Locking a graph](/v0.6/graphs/#locking-a-graph).
+- **Inferred triples are part of the graph.** Clear and drop remove
+  them; copy and move carry them along, and the destination's
+  `materialization` then reads `unknown` until you run `materialize` on
+  it.
+- **Results show in the inventory.** `pgrdf.graph_inventory()` lists
+  every graph with its asserted and inferred counts, lock state and
+  reasoning freshness. See [the inventory](/v0.6/graphs/#the-inventory).
+
+Refusals carry a SQLSTATE: `42704` unknown graph, `55000` non-empty
+move destination, `2BP01` inferred triples under `cascade => false`,
+`22023` invalid argument, `55P03` locked. The full table is on
+[Errors and diagnostics](/v0.6/operations/errors).
 
 ## Why you'd use them
 
-- **Project managers** scoping multi-tenant or multi-snapshot
-  workloads: tenant rollback is `drop_graph(tenant_id)`, snapshot
-  promotion is `move_graph(staging_id, prod_id)`. No row-by-row
-  delete; no application-level orchestration.
-- **Data scientists** building incremental pipelines: stage data
-  into a scratch graph, [validate](/v0.6/validation/) it, then
-  `move_graph` it into the named production graph atomically
-  inside one Postgres transaction.
-- **Ontologists** publishing iterative ontology versions:
-  `copy_graph(old_version_id, new_version_id)` to fork a baseline,
-  evolve it, [materialize](/v0.6/inference/) the new closure, swap
-  via `move_graph`.
-- **Backend engineers** writing graph-management code paths: a
-  single SQL call per operation. Stable error prefixes
-  (`drop_graph:`, `clear_graph:`, `copy_graph:`, `move_graph:`)
-  make programmatic error handling reliable.
-- **Operators** doing maintenance: drop or clear a stale graph
-  without writing a `DELETE FROM … WHERE graph_id = N` against
-  the giant `_pgrdf_quads` parent (which would lock-walk the
-  whole partition hierarchy).
+- **Project managers** scoping multi-tenant or multi-snapshot work:
+  offboarding a tenant is one `drop_graph`, promoting a snapshot is one
+  `move_graph`. No row-by-row deletes.
+- **Data scientists** building incremental pipelines: stage data in a
+  scratch graph, [validate](/v0.6/validation/) it, then move it into
+  the production graph in the same transaction.
+- **Ontologists** publishing ontology versions: copy the current
+  version, evolve the copy, [materialize](/v0.6/inference/) it, then
+  promote it.
+- **Operators** doing maintenance: removing or emptying a graph is a
+  partition-level operation, not a `DELETE` against the whole quad
+  table.
 
-## Worked end-to-end example
+## Worked example — stage, reason, validate, promote
 
 ```sql
--- 1. Stage some data into a scratch graph
-SELECT pgrdf.add_graph(900, 'http://example.org/orders/2026-Q1-staging');
-SELECT pgrdf.load_turtle('/data/orders-2026-Q1.ttl', 900);
---  → 48,217
+-- Production already exists and holds last quarter's data.
+SELECT pgrdf.add_graph('http://example.org/orders');
+SELECT pgrdf.parse_turtle('@prefix ex: <http://example.org/> . ex:o0 a ex:Order .',
+                          pgrdf.graph_id('http://example.org/orders'));
 
--- 2. Materialize OWL 2 RL inferences on the staged graph
-SELECT pgrdf.materialize(900);
---  → {"base_triples": 48217, "inferred_triples_written": 11042, ...}
+-- 1. Stage the new data in a scratch graph.
+SELECT pgrdf.add_graph('http://example.org/orders/staging');
+SELECT pgrdf.parse_turtle('
+@prefix ex:   <http://example.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
 
--- 3. Validate against SHACL shapes
-SELECT pgrdf.validate(900, 200);
---  → {"conforms": true, "results": []}
+ex:RushOrder rdfs:subClassOf ex:Order .
+ex:o1 a ex:Order     ; ex:total "120.00"^^xsd:decimal .
+ex:o2 a ex:RushOrder ; ex:total "80.50"^^xsd:decimal .
+', pgrdf.graph_id('http://example.org/orders/staging'));
+-- → 5
 
--- 4. Promote staging → production atomically
+-- 2. Reason over it: ex:o2 is also an ex:Order.
+SELECT pgrdf.materialize(pgrdf.graph_id('http://example.org/orders/staging'), 'rdfs')
+       ->> 'inferred_triples_written';
+-- → 1
+
+-- 3. Validate it: every order needs a total.
+SELECT pgrdf.add_graph('http://example.org/orders/shapes');
+SELECT pgrdf.parse_turtle('
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix ex: <http://example.org/> .
+
+ex:OrderShape a sh:NodeShape ;
+    sh:targetClass ex:Order ;
+    sh:property [ sh:path ex:total ; sh:minCount 1 ] .
+', pgrdf.graph_id('http://example.org/orders/shapes'));
+
+SELECT pgrdf.validate(pgrdf.graph_id('http://example.org/orders/staging'),
+                      pgrdf.graph_id('http://example.org/orders/shapes')) ->> 'conforms';
+-- → true
+
+-- 4. Promote: empty production and move staging into it, atomically.
 BEGIN;
-  SELECT pgrdf.drop_graph(100);                  -- ditch the old production graph
-  --  → 38,910
-  SELECT pgrdf.move_graph(900, 100);             -- relabel staging as production
-  --  → 59,259
-  SELECT pgrdf.add_graph(100, 'http://example.org/orders/2026-Q1');
+SELECT pgrdf.clear_graph('http://example.org/orders');
+-- → 1
+SELECT pgrdf.move_graph('http://example.org/orders/staging', 'http://example.org/orders');
+-- → 6
 COMMIT;
+
+SELECT graph_id, iri, asserted, inferred, materialization FROM pgrdf.graph_inventory();
+--  graph_id |               iri                | asserted | inferred | materialization
+-- ----------+----------------------------------+----------+----------+-----------------
+--         0 | urn:pgrdf:graph:0                |        0 |        0 | never
+--         1 | http://example.org/orders        |        5 |        1 | unknown
+--         3 | http://example.org/orders/shapes |        5 |        0 | never
 ```
 
-The whole flow — load → infer → validate → promote — runs in
-one Postgres connection. A rollback at any step unwinds
-everything (lifecycle UDFs commit with the caller's transaction).
+Production now holds the staged data under its own IRI, and the
+staging graph is gone. `materialization` reads `unknown` because the
+inferred triple arrived with the move; re-run `materialize` on the
+production graph and it reads `current`.
 
-## End-to-end integration tests
-
-The four UDFs are exercised together by
-[`tests/regression/sql/92-lifecycle-end-to-end.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/92-lifecycle-end-to-end.sql),
-which locks five interaction-level invariants no per-UDF file can:
-
-- **Load → copy → drop round-trip** — the destination graph
-  still answers the original BGP after the source is dropped.
-- **`move_graph` is a faithful compose of copy + drop** — `src`
-  answers like a freshly-dropped graph; `dst` like a
-  freshly-copied graph.
-- **`clear_graph` isolation under a shared dict cache** —
-  clearing one graph does not touch a sibling that loaded the
-  same vocabulary.
-- **SPARQL `GRAPH <iri>` projection survives the lifecycle** —
-  IRI rebinding + partition routing both hold through `move_graph`.
-- **Drop-then-rebind loop** — re-allocate a recycled `graph_id`
-  with a fresh IRI; no stale `_pgrdf_graphs` state blocks it.
+If any step fails, nothing before it inside the transaction is kept.
 
 ## See also
 
-- [Per-graph LIST partitions](/v0.6/storage/graph-partitions) —
-  the substrate the lifecycle UDFs manage.
-- [Named graphs — IRI ↔ id mapping](/v0.6/storage/named-graphs) —
-  what the `_pgrdf_graphs` row each UDF maintains looks like.
-- [GRAPH `<iri> { … }` in SPARQL](/v0.6/query/graph-clause) —
-  how the partition surface presents to SPARQL queries.
+- [Managing graphs](/v0.6/graphs/) — creating, inventorying, carving,
+  locking and health-checking graphs.
+- [Per-graph partitions](/v0.6/storage/graph-partitions) — why
+  whole-graph operations are cheap.
+- [SPARQL UPDATE](/v0.6/query/update) — `CLEAR GRAPH` and `DROP GRAPH`
+  from SPARQL.

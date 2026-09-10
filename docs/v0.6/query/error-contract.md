@@ -1,63 +1,96 @@
-# Error-message contract — stable prefixes
+---
+title: Errors and refusals
+description: How pgRDF refuses SPARQL it can't run — the SQLSTATE codes you'll meet in queries, what an XX000 with a descriptive message means, and how to handle refusals in SQL and in drivers.
+---
 
-> Unsupported SPARQL shapes and UDF failures emit **stable error
-> prefixes** locked by regression tests, so client code can match
-> on them.
+# Errors and refusals
 
-## What it does
+When pgRDF can't run a query as written, it raises an error instead of
+returning a wrong or partial answer. Every error carries a SQLSTATE.
+Match on the code, not the message text. The message names the
+construct or graph involved, and usually the fix.
 
-pgRDF exposes a closed set of human-readable error prefixes for
-the failure modes a client is likely to care about:
+In `psql`, `\set VERBOSITY verbose` shows the code:
 
-| Trigger | Error prefix |
-|---|---|
-| A spec-permitted out-of-scope shape (negated property sets, explicit sequence path-expr, the gated nested-recursive path remainder) | `pgrdf.sparql: unsupported algebra: <name>` |
-| `load_turtle` with a missing file | `load_turtle: failed to open` |
-| Invalid Turtle | `pgrdf.parse_turtle: parse error: …` |
-| Invalid SPARQL | `pgrdf.sparql_parse: parse error: …` |
-| `validate` on a non-existent graph | `pgrdf.validate: graph <N> not found` |
-
-Tests assert the **prefix** stays stable — the trailing detail
-can vary by Postgres major or by the underlying parser version,
-but the prefix is the contract.
-
-## Why you'd use it
-
-- **Application developers** — branch on the failure mode in
-  client code reliably: "this query uses CONSTRUCT, route to a
-  different code path" instead of brittle substring guessing.
-- **Operators** — alert rules can match prefixes to bucket
-  failures.
-
-## Example
-
-```sql
--- Programmatic detection of a spec-permitted out-of-scope shape.
--- CONSTRUCT, DESCRIBE, and property paths are all supported in
--- v0.6.14 — the example below uses a negated property set, which
--- is a deliberate, documented out-of-scope gap.
-DO $$
-DECLARE
-    result jsonb;
-BEGIN
-    BEGIN
-        SELECT pgrdf.sparql('SELECT ?s WHERE { ?s !(<http://x/p>) ?o }')
-          INTO result;
-    EXCEPTION WHEN OTHERS THEN
-        IF SQLERRM LIKE 'pgrdf.sparql: unsupported algebra:%' THEN
-            -- log, skip, or rewrite the query
-            RAISE NOTICE 'negated property set is out of scope';
-        ELSE
-            RAISE;
-        END IF;
-    END;
-END $$;
+```
+ERROR:  0A000: sparql: unsupported algebra in select wrapper: SERVICE (federated query)
 ```
 
-## Tests
+## Codes you'll meet in queries
 
-- [`tests/regression/sql/80-unsupported-shapes.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/80-unsupported-shapes.sql)
-  — 7 locked negative signals for unsupported SPARQL.
-- [`tests/regression/sql/81-error-paths.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/81-error-paths.sql)
-  — UDF error prefixes (first lock-in:
-  `load_turtle: failed to open`).
+| SQLSTATE | Condition name | In queries |
+|---|---|---|
+| `0A000` | `feature_not_supported` | A construct pgRDF doesn't support, named in the message: `SERVICE`, `FILTER EXISTS` / `NOT EXISTS`, `LANGMATCHES`, a `FILTER` or `HAVING` expression it can't evaluate (`COALESCE`, `SUBSTR`, `IF`, `CONCAT`, …), a `UNION` or `FILTER` inside `MINUS`, `LOAD`. |
+| `22023` | `invalid_parameter_value` | A bad argument: `pgrdf.construct()` given a query that isn't a `CONSTRUCT` or doesn't parse, or a template variable the `WHERE` never binds; a setting given a value outside its range, such as `SET pgrdf.path_max_depth = 0`. |
+| `42704` | `undefined_object` | An unknown graph given to a graph function you use around queries, such as `pgrdf.clear_graph('http://example.org/nope')`. Inside SPARQL, `GRAPH <unknown>` simply matches nothing, and an `INSERT` into an unknown graph creates it. |
+| `55P03` | `lock_not_available` | An [UPDATE](/v0.6/query/update#locked-graphs) that would change a locked graph. |
+| `54000` | `program_limit_exceeded` | A [property path](/v0.6/query/property-paths#depth-limit) was cut short by `pgrdf.path_max_depth` while `pgrdf.on_path_truncation = 'error'`. |
+| `XX000` | `internal_error` | See the next section. |
+
+The full list of pgRDF's codes is on
+[Errors and diagnostics](/v0.6/operations/errors).
+
+## XX000 with a descriptive message
+
+Some refusals still arrive as `XX000`. If the message starts with
+`sparql:` (or names a pgRDF function), it is a refusal of that query,
+just like a `0A000`: change the query the way the message says.
+
+| The query uses | The message starts |
+|---|---|
+| A function in `BIND` or `SELECT` that pgRDF can't compute | `sparql: BIND expression for ?x not translatable: …` |
+| A blank node (`_:b`, `[]`) or a sequence path (`p1/p2`) in a pattern | `sparql: blank-node subject in query not supported` |
+| `UNION` inside `OPTIONAL` | `sparql: OPTIONAL group contains an unsupported sub-pattern: …` |
+| `VALUES` binding a `GRAPH` variable | `sparql: VALUES binds ?g, which also names a GRAPH scope …` |
+| `ORDER BY` an expression together with `DISTINCT` | `sparql: ORDER BY over an expression is not supported together with DISTINCT …` |
+| A syntax error | `sparql: parse error: error at 1:10: …` (line and column) |
+| `CONSTRUCT` or `DESCRIBE` passed to `pgrdf.sparql()` | `sparql: query form not supported yet …`, `sparql: use pgrdf.describe(q) for DESCRIBE queries` |
+| `CREATE GRAPH` on an existing graph, or `DROP` / `CLEAR GRAPH` on a missing one, without `SILENT` | `sparql: CREATE GRAPH <…>: graph already exists`, `… graph not bound` |
+
+An `XX000` without such a message is a genuine fault. Please report
+it, with the query that caused it.
+
+## Handling refusals in SQL
+
+In PL/pgSQL, catch refusals by condition name or by code:
+
+```sql
+DO $$
+BEGIN
+  PERFORM * FROM pgrdf.sparql(
+    'SELECT * WHERE { SERVICE <http://example.org/sparql> { ?s ?p ?o } }');
+EXCEPTION
+  WHEN feature_not_supported THEN          -- 0A000
+    RAISE NOTICE 'not supported (%): %', SQLSTATE, SQLERRM;
+END $$;
+-- NOTICE:  not supported (0A000): sparql: unsupported algebra in select wrapper: SERVICE (federated query)
+```
+
+```sql
+EXCEPTION
+  WHEN lock_not_available THEN             -- 55P03: graph is locked
+    ...
+  WHEN SQLSTATE '54000' THEN               -- property path truncated
+    ...
+```
+
+Application drivers expose the same code, for example `e.code` in
+node-postgres, `e.sqlstate` in psycopg, `pgErr.Code` in pgx and
+`SQLException.getSQLState()` in JDBC. There are examples for each on
+[Errors and diagnostics](/v0.6/operations/errors).
+
+## Checking a query before running it
+
+[`pgrdf.sparql_parse(q)`](/v0.6/query/sparql-parse) lists some
+unsupported features in `unsupported_algebra` without running the
+query, such as `SERVICE` and nested property paths. It does not catch
+everything: expression-level refusals (`FILTER NOT EXISTS`,
+`COALESCE`, …) and some pattern shapes appear only when the query
+runs.
+
+## Partial answers are not errors
+
+A property path that hits `pgrdf.path_max_depth` returns fewer rows
+with a `WARNING`, not an error, unless you set
+`pgrdf.on_path_truncation = 'error'`. See
+[Was the answer complete?](/v0.6/operations/errors#was-the-answer-complete).

@@ -1,103 +1,102 @@
 ---
-title: clear_graph — empty a graph without dropping the partition
-description: pgrdf.clear_graph(id) TRUNCATEs ONLY the per-graph partition, preserving the partition shell and the _pgrdf_graphs IRI binding.
+title: clear_graph — empty a graph in place
+description: pgrdf.clear_graph removes every triple from a named graph but keeps the graph, its id and its IRI, ready to be reloaded.
 ---
 
 # `clear_graph` — empty a graph in place
 
-> Wipe every quad in a named graph without dropping the partition
-> shell or the IRI binding. Subsequent inserts route into the
-> same partition.
+> Remove every triple from a named graph but keep the graph itself: the
+> same id, the same IRI, ready for the next load.
 
 ## What it does
 
 ```
-pgrdf.clear_graph(id  BIGINT) → BIGINT
-pgrdf.clear_graph(iri TEXT)   → BIGINT
+pgrdf.clear_graph(iri TEXT)  → BIGINT
+pgrdf.clear_graph(id BIGINT) → BIGINT
 ```
 
-The IRI overload (shipped in v0.5.0) resolves `iri` through
-`_pgrdf_graphs` and delegates to the id form.
+Removes all of the graph's triples, asserted and inferred, and returns
+how many it removed. The graph keeps its id and IRI, so references to
+it by IRI (SPARQL `GRAPH` clauses, application config) keep working,
+and later loads go into the same graph.
 
-Issues `TRUNCATE ONLY pgrdf._pgrdf_quads_g<id>` against the
-per-graph LIST partition. Returns the row count captured
-immediately before the TRUNCATE (== the number of rows wiped).
+Clearing empties the graph's storage partition in one step, so it is
+fast regardless of the graph's size.
 
-Both base (`is_inferred = FALSE`) and inferred
-(`is_inferred = TRUE`) rows go in the same pass — `clear_graph`
-is not `is_inferred`-discriminating.
-
-Unlike [`drop_graph`](/v0.6/storage/drop-graph), the partition
-table and the `_pgrdf_graphs` IRI binding **both survive**.
-After `clear_graph(N)`:
-
-- `pgrdf.count_quads(N)` → 0
-- `pgrdf.graph_iri(N)` → still resolves to the bound IRI
-- A subsequent `pgrdf.parse_turtle(..., N)` routes into the same
-  partition without falling back to `_pgrdf_quads_default`.
+- **Reload = clear, then load.** Loading the same data into a graph
+  again adds it a second time; pgRDF does not remove duplicates on
+  load. Clear first when you are replacing a graph's contents.
+- **Materialization goes stale.** If the graph had been materialized,
+  [`graph_inventory()`](/v0.6/graphs/#the-inventory) reports
+  `materialization = stale` after a clear until you run `materialize`
+  again.
+- **The default graph can be cleared.** Unlike `drop_graph`,
+  `clear_graph` accepts graph `0`.
+- **It is transactional.** Wrap a clear and a reload in one transaction
+  and a failed reload leaves the previous contents in place.
+- **Unknown input.** Clearing an unknown IRI refuses (`42704`).
+  Clearing by an id that has no graph returns `0`.
 
 ## Why you'd use it
 
-- **Project managers** — periodic data refresh cycles where the
-  graph identity (IRI) stays stable but the contents are
-  recomputed each run.
-- **Data scientists** — reset a working graph between experiment
-  iterations without breaking external references that named the
-  graph by IRI.
-- **Ontologists** — wipe an instance graph before reloading a
-  fresh snapshot of the data while keeping the same shapes graph
-  + IRI mapping in place.
-- **Backend engineers** — idempotent cleanup primitive. Call
-  blindly during error recovery without first probing partition
-  existence (it returns 0 on absent graphs, no error).
-- **Operators** — `TRUNCATE` runs metadata-fast on the
-  partition, not as a row-by-row delete.
+- **Project managers** — periodic refresh cycles where the graph's
+  identity stays fixed and its contents are recomputed each run.
+- **Data scientists** — reset a working graph between experiments
+  without breaking anything that refers to it by IRI.
+- **Ontologists** — wipe an instance graph before loading a fresh
+  snapshot, keeping the shapes graph and IRIs in place.
+- **Operators** — emptying a graph is one partition-level operation,
+  not a row-by-row delete.
 
 ## Example
 
 ```sql
--- Refresh a daily data graph
-SELECT pgrdf.clear_graph(700);                   -- → 12,308 (rows wiped)
-SELECT pgrdf.load_turtle('/feed/today.ttl', 700);
-SELECT pgrdf.materialize(700);
+SELECT pgrdf.add_graph('http://example.org/feed');
+SELECT pgrdf.parse_turtle('
+@prefix ex: <http://example.org/> .
+ex:gbp ex:rate "1.17" .
+ex:usd ex:rate "1.09" .
+', pgrdf.graph_id('http://example.org/feed'));
+-- → 2
 
--- The IRI binding is unchanged
-SELECT pgrdf.graph_iri(700);
---  → http://example.org/feed/daily   (preserved across the clear)
+-- Replace the contents with the next feed, in one transaction.
+BEGIN;
+SELECT pgrdf.clear_graph('http://example.org/feed');
+-- → 2
+SELECT pgrdf.parse_turtle('
+@prefix ex: <http://example.org/> .
+ex:gbp ex:rate "1.18" .
+ex:usd ex:rate "1.08" .
+ex:jpy ex:rate "171.3" .
+', pgrdf.graph_id('http://example.org/feed'));
+-- → 3
+COMMIT;
 
--- Idempotent on absent
-SELECT pgrdf.clear_graph(9_999_999);             -- → 0 (no error)
+SELECT graph_id, iri, asserted
+  FROM pgrdf.graph_inventory()
+ WHERE iri = 'http://example.org/feed';
+--  graph_id |           iri           | asserted
+-- ----------+-------------------------+----------
+--         1 | http://example.org/feed |        3
 ```
 
-`graph_id = 0` (the default partition) is **permitted** —
-unlike `drop_graph(0)` which is refused. Clearing `0` empties
-the explicit `_pgrdf_quads_g0` partition if `add_graph(0)` was
-ever called, or returns 0 (idempotent miss path).
+SPARQL UPDATE has the same operation: `CLEAR GRAPH <http://example.org/feed>`.
+See [SPARQL UPDATE](/v0.6/query/update).
 
-## Stable error prefixes
+## Refusals
 
-| Trigger | Prefix |
-|---|---|
-| Negative `id` | `clear_graph: graph_id must be >= 0` |
+| SQLSTATE | When | Example message |
+|---|---|---|
+| `42704` | The IRI is not a known graph | `clear_graph: unknown iri "http://example.org/nope"` |
+| `22023` | A negative id | `clear_graph: graph_id must be >= 0, got -1` |
+| `55P03` | The graph is [locked](/v0.6/graphs/#locking-a-graph) | `pgrdf: graph 1 is locked (release review): clear_graph refused. Unlock with pgrdf.unlock_graph(1, '<reason>').` |
 
-## Internal detail — why `TRUNCATE ONLY`
-
-The implementation uses `TRUNCATE ONLY`, not bare `TRUNCATE`.
-`ONLY` blocks cascade to any descendant partitions. The per-graph
-partitions have no children today, but `ONLY` future-proofs against
-a sub-partitioning slice that might silently widen scope.
-
-## Tests
-
-- [`tests/regression/sql/89-clear-graph.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/89-clear-graph.sql)
-  — happy path, idempotent absent, clear-twice, `graph_id = 0`
-  permitted, negative-id guard, partition + IRI binding survival.
-- [`tests/regression/sql/92-lifecycle-end-to-end.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/92-lifecycle-end-to-end.sql)
-  — isolation under a shared dictionary cache.
+The full table is on [Errors and diagnostics](/v0.6/operations/errors).
 
 ## See also
 
-- [Lifecycle UDFs overview](/v0.6/storage/lifecycle).
-- [`drop_graph`](/v0.6/storage/drop-graph) — when you want the
-  partition + IRI gone too.
-- [Per-graph LIST partitions](/v0.6/storage/graph-partitions).
+- [Graph lifecycle](/v0.6/storage/lifecycle) — the four operations
+  side by side.
+- [`drop_graph`](/v0.6/storage/drop-graph) — remove the graph and its
+  IRI too.
+- [Per-graph partitions](/v0.6/storage/graph-partitions).

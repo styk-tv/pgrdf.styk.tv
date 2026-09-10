@@ -1,113 +1,189 @@
-# SHACL-SPARQL + the W3C SHACL manifest runner
+---
+title: SHACL-SPARQL
+description: Constraints written as SPARQL SELECT queries (sh:sparql), evaluated by pgrdf.validate in 'pgrdf' mode together with SHACL Core. What is evaluated, a known limitation with its workaround, and how to choose a mode.
+---
 
-> `pgrdf.validate` exposes a `mode` value for SHACL custom constraint
-> components defined as embedded SPARQL, and wires the **W3C SHACL
-> manifest runner** into CI. The **authoritative** SHACL-SPARQL gate is
-> `mode => 'pgrdf'` — the **shipped** pgRDF-native handler that
-> evaluates `sh:sparql` / `sh:select` / `sh:ask` constraints directly
-> against the dictionary-indexed hexastore. The alternate
-> `mode => 'sparql'` routes to the rudof `SparqlEngine` and reaches the
-> engine, but carries an open correctness caveat — see
-> [E-014](#e-014-rudof-sparql-verdict) below.
+# SHACL-SPARQL
 
-## SHACL-SPARQL — custom constraint components
+SHACL-SPARQL lets a shape carry a constraint written as a SPARQL
+`SELECT` query ([W3C SHACL, SPARQL-based constraints](https://www.w3.org/TR/shacl/#sparql-constraints)).
+Every solution the query returns for a focus node is a violation.
 
-The SHACL standard allows constraints to be defined as embedded
-SPARQL `SELECT` or `ASK` queries:
+pgRDF evaluates these in `mode => 'pgrdf'`, which also evaluates every
+SHACL Core constraint in the same shapes graph. You can mix both kinds
+in one shapes graph.
 
-```turtle
-ex:UniqueEmailConstraint a sh:ConstraintComponent ;
-    sh:parameter [ sh:path sh:property ] ;
-    sh:validator [
-        a sh:SPARQLAskValidator ;
-        sh:ask """
-          PREFIX foaf: <http://xmlns.com/foaf/0.1/>
-          ASK { ?value foaf:mbox $this . FILTER(?value != $this) }
-        """ ] .
-```
+## Example: no two people share an email address
 
 ```sql
--- SHACL-SPARQL constraints run through the 'pgrdf' mode — the
--- authoritative, shipped SHACL-SPARQL gate
-SELECT pgrdf.validate(1, 2, mode => 'pgrdf');
+SELECT pgrdf.add_graph('http://example.org/staff');
+SELECT pgrdf.add_graph('http://example.org/staff-shapes');
+
+SELECT pgrdf.parse_turtle('
+@prefix ex: <http://example.org/> .
+ex:ann ex:email "ann@example.org" .
+ex:ben ex:email "shared@example.org" .
+ex:cat ex:email "shared@example.org" .
+', pgrdf.graph_id('http://example.org/staff'));
+
+SELECT pgrdf.parse_turtle('
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix ex: <http://example.org/> .
+
+ex:UniqueEmailShape a sh:NodeShape ;
+    sh:targetSubjectsOf ex:email ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "Email address is shared with another person" ;
+        sh:select """
+            PREFIX ex: <http://example.org/>
+            SELECT $this ?value WHERE {
+              GRAPH <http://example.org/staff> {
+                $this  ex:email ?value .
+                ?other ex:email ?value .
+                FILTER (?other != $this)
+              }
+            }
+        """ ;
+    ] .
+', pgrdf.graph_id('http://example.org/staff-shapes'));
+
+SELECT jsonb_pretty(pgrdf.validate(pgrdf.graph_id('http://example.org/staff'),
+                                   pgrdf.graph_id('http://example.org/staff-shapes'),
+                                   mode => 'pgrdf'));
 ```
 
-`mode => 'pgrdf'` is the **pgRDF-native** SHACL-SPARQL handler
-(`run_pgrdf_sparql`). It intercepts the SHACL-SPARQL (`BasicSparql`)
-constraints in the shapes graph and evaluates each `sh:sparql` /
-`sh:select` / `sh:ask` constraint **directly against the hexastore** —
-reusing the same query path that powers `pgrdf.sparql`, with **no
-N-Triples rehydration** of the data graph. It returns the same
-`sh:ValidationReport`-shape JSONB as the default `'native'` path. It is
-**shipped and reachable** (a live `"pgrdf" =>` arm in the validate
-dispatch), and is the **authoritative SHACL-SPARQL gate**: it returns
-the correct `conforms=false` (3 violations on the W3C `node-sparql-001`
-fixture, 4 on the LUBM dev-gate) where the W3C answer is non-conforming.
+```json
+{
+    "mode": "pgrdf",
+    "results": [
+        {
+            "value": "shared@example.org",
+            "focusNode": "http://example.org/ben",
+            "resultPath": null,
+            "sourceShape": "http://example.org/UniqueEmailShape",
+            "resultMessage": "Email address is shared with another person",
+            "resultSeverity": "sh:Violation",
+            "sourceConstraintComponent": "http://www.w3.org/ns/shacl#SPARQLConstraintComponent"
+        },
+        {
+            "value": "shared@example.org",
+            "focusNode": "http://example.org/cat",
+            "resultPath": null,
+            "sourceShape": "http://example.org/UniqueEmailShape",
+            "resultMessage": "Email address is shared with another person",
+            "resultSeverity": "sh:Violation",
+            "sourceConstraintComponent": "http://www.w3.org/ns/shacl#SPARQLConstraintComponent"
+        }
+    ],
+    "conforms": false,
+    "elapsed_ms": 19.588,
+    "data_triples": 3,
+    "data_graph_id": 8,
+    "shapes_triples": 6,
+    "shapes_graph_id": 9
+}
+```
 
-`mode => 'pgrdf'` only intercepts SHACL-SPARQL (`BasicSparql`)
-constraints — use the default `'native'` for SHACL Core.
+The `GRAPH <http://example.org/staff> { … }` wrapper matters. The
+[known limitation](#known-limitation-the-query-sees-every-graph) below
+explains why.
 
-The default `mode => 'native'` is unaffected: W3C SHACL Core, 25/25.
+## How the query is read
 
-## E-014 — the rudof `'sparql'` verdict caveat {#e-014-rudof-sparql-verdict}
+- `$this` is bound, in turn, to each focus node selected by the shape's
+  targets.
+- Each solution is one result. If the query projects `?value`, it
+  appears as `value` in the report.
+- `sh:message` becomes `resultMessage`. Without one, `resultMessage` is
+  `null`.
+- `sourceShape` is the node shape's IRI, and `sourceConstraintComponent`
+  is `sh:SPARQLConstraintComponent`.
+- The query runs on pgRDF's own SPARQL engine, so the features listed
+  under [SPARQL queries](/v0.6/query/) are what you can use inside
+  `sh:select`.
 
-::: warning E-014 — `'sparql'` is mechanically reachable but returns the wrong verdict
-`mode => 'sparql'` routes to the rudof `SparqlEngine` in the
-[`shacl 0.3.2`](https://crates.io/crates/shacl) crate. The dispatch
-**reaches the engine** and `conforms` is a real Boolean — but the
-engine has an **open correctness bug (E-014)**: on common SHACL-SPARQL
-topologies where the W3C answer is `conforms=false`, rudof returns
-`conforms=true` with **0 violations**. On the W3C fixture
-`tests/sparql/node/sparql-001.ttl` the W3C `mf:result` asserts
-`conforms=false` with 3 violations; rudof's
-`BasicSparqlValidator::validate_sparql` returns `conforms=true`,
-`results=[]`. The compiled `IRSchema` carries the
-`IRComponent::BasicSparql` constraint correctly — the bug is in the
-SparqlEngine's per-focus-node evaluation, not in parsing.
+## What `'pgrdf'` mode evaluates
 
-Because of this, `'sparql'` is **not a trusted SHACL-SPARQL gate**. It
-is downgraded to a contract assertion only — "dispatch reaches the
-engine, `conforms` is a real Boolean" — with no W3C verdict comparison.
-For SHACL-SPARQL correctness, use `mode => 'pgrdf'`.
+| Form | Evaluated |
+|---|---|
+| `sh:sparql` with `sh:select`, on a node shape | Yes |
+| SHACL Core constraints in the same shapes graph | Yes |
+| `sh:sparql` nested inside a property shape (`sh:property [ … sh:sparql … ]`) | No |
+| Custom constraint components (`sh:ConstraintComponent` with a SPARQL validator such as `sh:ask`) | No |
 
-E-014 is upstream-gated on the rudof project. It re-checks on any
-subsequent `shacl 0.3.x` / `0.4.x` release; the day the rudof verdict
-matches the W3C `mf:result`, the caveat closes and the `'sparql'`
-sub-run can re-tighten to the same conformance gate as `'pgrdf'`.
-:::
+The two unsupported forms are not refused by strict mode. A shape that
+relies on them passes without being checked. Write those checks as a
+node-shape `sh:select` instead. For example, "every email address must
+be at example.org" as a node-shape constraint:
+
+```turtle
+ex:EmailDomainShape a sh:NodeShape ;
+    sh:targetSubjectsOf ex:email ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "Email must be at example.org" ;
+        sh:select """
+            PREFIX ex: <http://example.org/>
+            SELECT $this ?value WHERE {
+              GRAPH <http://example.org/staff> {
+                $this ex:email ?value .
+                FILTER (!STRENDS(?value, "@example.org"))
+              }
+            }
+        """ ;
+    ] .
+```
+
+## Known limitation: the query sees every graph
+
+In `'pgrdf'` mode, the query inside `sh:select` runs over **all graphs
+in the database**, not only the data graph passed to `validate`. A match
+in another graph can produce a false violation or duplicate results.
+
+Take the shapes above without the `GRAPH` wrapper, and add a triple to a
+*different* graph that happens to reuse Ann's address:
+
+```sql
+SELECT pgrdf.add_graph('http://example.org/other');
+SELECT pgrdf.parse_turtle('
+@prefix ex: <http://example.org/> .
+ex:zed ex:email "ann@example.org" .
+', pgrdf.graph_id('http://example.org/other'));
+```
+
+Validating `http://example.org/staff` now also reports
+`http://example.org/ann`, because the query found `ex:zed` in the other
+graph.
+
+**Workaround:** wrap the query's pattern in
+`GRAPH <data-graph-iri> { … }`, as in the examples on this page. With
+the wrapper, the same run reports only `ben` and `cat`.
 
 ## Choosing a mode
 
-| `mode` | Engine | Use it for |
+| `mode` | Evaluates | Use it for |
 |---|---|---|
-| `'native'` (default) | rudof SHACL Core | All SHACL Core constraints — W3C SHACL Core 25/25. The authoritative SHACL Core engine. |
-| `'pgrdf'` | **pgRDF-native** SHACL-SPARQL | **Shipped.** The **authoritative** SHACL-SPARQL gate — `sh:sparql` / `sh:select` / `sh:ask` custom constraints evaluated **directly against the hexastore** (no N-Triples rehydrate). Returns the correct W3C verdict (3 violations on `node-sparql-001`). |
-| `'sparql'` | rudof `SparqlEngine` | Reaches the engine, but **E-014**: returns the wrong verdict (`conforms=true`, 0 violations) on common SHACL-SPARQL topologies. **Not a trusted gate** — use `'pgrdf'` for correctness. |
+| `'native'` (default) | SHACL Core | Shapes graphs without SPARQL constraints. W3C SHACL Core suite 25/25. |
+| `'pgrdf'` | SHACL Core and node-shape `sh:sparql` / `sh:select` | Shapes graphs with SPARQL-based constraints. |
+| `'sparql'` | An alternative engine; does **not** evaluate `sh:sparql` | Not recommended. |
 
-An unknown `mode` raises an error before any work runs — there is
-no silent fallback. The error names the supported set:
-`validate: unknown mode … (supported: 'native', 'sparql', 'pgrdf')`.
+Under the default `strict => true`, a shapes graph containing
+`sh:sparql` refuses to run in `'native'` mode rather than pass
+unchecked:
 
-## W3C SHACL manifest runner
+```sql
+SELECT pgrdf.validate(pgrdf.graph_id('http://example.org/staff'),
+                      pgrdf.graph_id('http://example.org/staff-shapes'));
+-- ERROR:  validate: unenforced constraint component in shapes graph under mode "native":
+--         sh:sparql (SHACL-SPARQL constraint component — use mode 'pgrdf', which evaluates
+--         it). This engine does not evaluate it, so a verdict would be meaningless. Re-run
+--         with strict => false to validate the remaining constraints anyway (the named
+--         component stays unevaluated).
+```
 
-The reference [SHACL test suite](https://github.com/w3c/data-shapes)
-ships as a Turtle manifest pointing at paired
-data/shapes/report fixtures. pgRDF wires a runner against this
-manifest into CI, the way the SPARQL test surface is wired via
-[`tests/w3c-sparql/`](/v0.6/query/). The native SHACL Core path
-runs at **25/25** on the W3C SHACL Core suite — full SHACL Core
-conformance, verified in CI. The SHACL-SPARQL manifest gate runs under
-`mode => 'pgrdf'` (`tests/w3c-shacl/run.sh --pgrdf`); the rudof
-`--sparql` sub-run is the downgraded contract assertion described in
-[E-014](#e-014-rudof-sparql-verdict).
-
-## Tests
-
-- [`tests/regression/sql/122-shacl-modes.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/122-shacl-modes.sql)
-  — the `mode` field + default, unknown-mode error, `'native'`
-  ignoring a `sh:sparql` block while still flagging the Core
-  violation, and the `'pgrdf'` structured report.
-- [`tests/w3c-shacl/`](https://github.com/styk-tv/pgRDF/blob/main/tests/w3c-shacl/README.md)
-  — the W3C SHACL Core manifest gate (25/25, `conforms` invariant),
-  plus the `--pgrdf` SHACL-SPARQL conformance gate and the downgraded
-  `--sparql` contract sub-run.
+With `strict => false` the same call returns `conforms: true`, with the
+`sh:sparql` constraint left unevaluated. An unknown mode refuses with
+SQLSTATE `22023`:
+`validate: unknown mode "bogus" (supported: 'native', 'sparql', 'pgrdf')`.
+See [Errors and diagnostics](/v0.6/operations/errors).

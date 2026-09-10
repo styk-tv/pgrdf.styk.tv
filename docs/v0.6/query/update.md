@@ -1,285 +1,248 @@
 ---
-title: SPARQL UPDATE — INSERT / DELETE / MODIFY
-description: Full SPARQL 1.1 UPDATE surface in pgRDF — INSERT DATA, DELETE DATA, pattern-driven INSERT/DELETE WHERE, atomic DELETE/INSERT/WHERE, graph-scoped WITH and inline GRAPH, plus lifecycle DROP/CLEAR/CREATE.
+title: SPARQL UPDATE
+description: Change graphs with SPARQL 1.1 UPDATE in pgRDF — INSERT/DELETE DATA, INSERT/DELETE WHERE, DELETE…INSERT…WHERE, WITH and GRAPH scoping, and CREATE/CLEAR/DROP GRAPH, inside your own transaction.
 ---
 
 # SPARQL UPDATE
 
-> The full SPARQL 1.1 UPDATE surface — six write forms plus
-> the lifecycle algebra — all routed through the same
-> `pgrdf.sparql(q TEXT)` UDF you already use for SELECT and ASK.
+`pgrdf.sparql()` also runs SPARQL 1.1 UPDATE requests. An update runs
+inside your transaction and returns one summary row.
 
-## What it does
-
-`pgrdf.sparql(q)` dispatches on the parsed form. SELECT/ASK
-return solution rows. **UPDATE forms run inside the caller's
-transaction** and return a single `_update` summary JSONB row
-with the form name and `elapsed_ms`. A rollback unwinds the
-mutation.
-
-Every UPDATE form is **graph-scope-aware**:
-
-- `GRAPH <iri> { … }` inside a template or WHERE pattern routes
-  to that named graph's partition.
-- `WITH <iri>` as a query prefix sets the default graph for the
-  WHERE + template inside that operation (W3C §3.1.3 ¶3).
-- Cross-graph copy patterns — read from one `GRAPH`, write to
-  another — work the way the spec intends.
-
-The lifecycle algebra (`DROP / CLEAR / CREATE GRAPH` with
-`DEFAULT / NAMED / ALL` targets and the `SILENT` modifier)
-**routes through the SQL UDF surface** ([`drop_graph`](/v0.6/storage/drop-graph),
-[`clear_graph`](/v0.6/storage/clear-graph),
-[`add_graph(iri)`](/v0.6/storage/named-graphs)) — the SPARQL
-forms and the SQL UDFs are two consumers of the same
-partition-level primitives.
-
-## Why you'd use it
-
-- **Project managers** — applications that need to write back
-  to the graph (CRUD, ETL, periodic refresh) no longer need a
-  bespoke layer. Standard SPARQL UPDATE. Standard transaction
-  semantics.
-- **Data scientists** — `DELETE { … } INSERT { … } WHERE { … }`
-  is the canonical "compute a derived shape over the graph and
-  swap it in atomically" pattern. One statement. One commit.
-- **Ontologists** — load instance data via `INSERT DATA`, fix a
-  predicate rename across an entire vocabulary via a pattern-driven
-  `DELETE/INSERT WHERE`, version a graph by combining `WITH` +
-  `INSERT WHERE`.
-- **Backend engineers** — one UDF entry point for read and
-  write. Parsing dispatched on form means application code
-  doesn't have to branch on SELECT-vs-UPDATE before issuing the
-  call.
-- **Operators** — UPDATE forms commit with the caller's
-  transaction, so transactional discipline (atomicity,
-  rollback, isolation) is preserved. `pgrdf.sparql_parse(q)`
-  previews shape and target graphs without execution.
-
-## The six write forms
-
-### 1 · `INSERT DATA` — ground triples
-
-Insert literal quads. No pattern. The simplest write form.
+Examples use the [sample data](/v0.6/query/#sample-data), which lives
+in the graph `http://example.org/people`. To try them without keeping
+the changes, run them between `BEGIN` and `ROLLBACK`.
 
 ```sql
-SELECT * FROM pgrdf.sparql(
-  'PREFIX ex: <http://example.com/>
-   INSERT DATA {
-     ex:alice ex:knows ex:bob .
-     ex:alice ex:age   42 .
-   }');
---  → {"_update": {"form": "INSERT_DATA", "elapsed_ms": 1.2}}
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex:   <http://example.org/>
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  INSERT DATA { ex:dana foaf:name "Dana" . ex:dana ex:age 52 . }
+$$);
+--  {"_update": {"form": "INSERT_DATA", "elapsed_ms": 0.42, "graphs_touched": ["DEFAULT"],
+--               "triples_deleted": 0, "triples_inserted": 2}}
 ```
 
-`GRAPH <iri> { … }` works inside the data block:
+| Key | Meaning |
+|---|---|
+| `form` | `INSERT_DATA`, `DELETE_DATA`, `INSERT_WHERE`, `DELETE_WHERE`, `DELETE_INSERT_WHERE`, `CREATE`, `CLEAR` or `DROP`; `MIXED` when one request holds several operations separated by `;` |
+| `triples_inserted`, `triples_deleted` | How many triples changed. |
+| `graphs_touched` | The graphs written to, by IRI; `"DEFAULT"` is the default graph. |
+| `elapsed_ms` | Time taken, in milliseconds. |
 
-```sparql
-INSERT DATA {
-  GRAPH <http://example.org/snap> {
-    ex:alice ex:state "frozen" .
+## Which graph an update reads and writes
+
+Learn this rule before writing updates:
+
+- The `WHERE` part matches across **all** graphs, like a query, unless
+  you scope it with `WITH` or `GRAPH`.
+- A template — `INSERT { … }`, `DELETE { … }`, `INSERT DATA { … }` —
+  writes to (or deletes from) the **default graph**, unless it names a
+  graph with `GRAPH <iri> { … }` or the update starts with `WITH <iri>`.
+
+So an unscoped update over data that lives in a named graph does not
+do what it seems to:
+
+```sql
+SELECT * FROM pgrdf.sparql($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  DELETE { ?s foaf:mbox ?m }
+  INSERT { ?s foaf:email ?m }
+  WHERE  { ?s foaf:mbox ?m }
+$$);
+--  {"_update": {"form": "DELETE_INSERT_WHERE", ..., "graphs_touched": ["DEFAULT"],
+--               "triples_deleted": 0, "triples_inserted": 2}}
+```
+
+The `WHERE` found both mailboxes in the people graph, but the `DELETE`
+looked for them in the default graph (nothing deleted) and the `INSERT`
+put two new triples there. The [`WITH` version](#delete-insert-where)
+below does the rename properly.
+
+## INSERT DATA and DELETE DATA
+
+Add or remove specific triples. Wrap them in `GRAPH <iri> { … }` to
+target a named graph:
+
+```sql
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex:   <http://example.org/>
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  INSERT DATA {
+    GRAPH <http://example.org/people> {
+      ex:erin a foaf:Person ; foaf:name "Erin" .
+    }
   }
-}
+$$);
+--  {"_update": {"form": "INSERT_DATA", ..., "graphs_touched": ["http://example.org/people"],
+--               "triples_deleted": 0, "triples_inserted": 2}}
+
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex: <http://example.org/>
+  DELETE DATA { GRAPH <http://example.org/people> { ex:bob ex:age 41 } }
+$$);
 ```
 
-### 2 · `DELETE DATA` — literal triples
+- If the named graph doesn't exist yet, `INSERT DATA` creates it.
+- Deleting a triple that isn't there is not an error; it deletes
+  nothing.
 
-Remove specific quads. Symmetric counterpart to `INSERT DATA`.
+## INSERT … WHERE and DELETE … WHERE
+
+For every solution of the `WHERE` pattern, fill in the template and
+insert or delete the result. `WITH <iri>` scopes both parts to one
+graph:
 
 ```sql
-SELECT * FROM pgrdf.sparql(
-  'PREFIX ex: <http://example.com/>
-   DELETE DATA { ex:alice ex:age 42 . }');
+-- Everyone who is a foaf:Person is also an ex:Agent.
+SELECT * FROM pgrdf.sparql($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  PREFIX ex:   <http://example.org/>
+  WITH <http://example.org/people>
+  INSERT { ?p a ex:Agent }
+  WHERE  { ?p a foaf:Person }
+$$);
+--  {"_update": {"form": "INSERT_WHERE", ..., "graphs_touched": ["http://example.org/people"],
+--               "triples_deleted": 0, "triples_inserted": 3}}
+
+-- Remove ages over 40.
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex: <http://example.org/>
+  WITH <http://example.org/people>
+  DELETE { ?s ex:age ?a }
+  WHERE  { ?s ex:age ?a FILTER(?a > 40) }
+$$);
+--  {"_update": {"form": "DELETE_WHERE", ..., "triples_deleted": 1, "triples_inserted": 0}}
 ```
 
-### 3 · `INSERT { template } WHERE { pattern }` — pattern-driven
-
-For every solution mapping of the WHERE pattern, instantiate the
-template and insert it. Classic "add derived data" idiom.
+`DELETE WHERE { … }` is the shorthand for when the template equals the
+pattern. It takes `GRAPH` rather than `WITH`:
 
 ```sql
--- "For every person, assert they're an agent."
-SELECT * FROM pgrdf.sparql(
-  'PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-   PREFIX foaf: <http://xmlns.com/foaf/0.1/>
-   PREFIX ex:   <http://example.com/>
-   INSERT { ?p rdf:type ex:Agent }
-   WHERE  { ?p rdf:type foaf:Person }');
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex: <http://example.org/>
+  DELETE WHERE { GRAPH <http://example.org/people> { ?p a ex:Agent } }
+$$);
+--  {"_update": {"form": "DELETE_WHERE", ..., "triples_deleted": 3, "triples_inserted": 0}}
 ```
 
-### 4 · `DELETE { template } WHERE { pattern }` — pattern-driven
+## DELETE … INSERT … WHERE {#delete-insert-where}
 
-For every solution mapping, instantiate the template and delete
-the matching quads. `DELETE WHERE { pattern }` is the shorthand
-when the template equals the pattern.
+Delete and insert in one operation, for example to rename a property:
 
 ```sql
--- "Drop every age assertion (no matter the subject)."
-SELECT * FROM pgrdf.sparql(
-  'PREFIX ex: <http://example.com/>
-   DELETE { ?s ex:age ?o } WHERE { ?s ex:age ?o }');
+SELECT * FROM pgrdf.sparql($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  WITH <http://example.org/people>
+  DELETE { ?s foaf:mbox  ?m }
+  INSERT { ?s foaf:email ?m }
+  WHERE  { ?s foaf:mbox  ?m }
+$$);
+--  {"_update": {"form": "DELETE_INSERT_WHERE", ..., "graphs_touched": ["http://example.org/people"],
+--               "triples_deleted": 2, "triples_inserted": 2}}
 
--- Shorthand — equivalent.
-SELECT * FROM pgrdf.sparql(
-  'PREFIX ex: <http://example.com/>
-   DELETE WHERE { ?s ex:age ?o }');
+SELECT * FROM pgrdf.sparql($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  SELECT ?name ?email
+  WHERE { GRAPH <http://example.org/people> { ?s foaf:name ?name ; foaf:email ?email } }
+  ORDER BY ?name
+$$);
+--  {"name": "Alice", "email": "mailto:alice@example.org"}
+--  {"name": "Carol", "email": "mailto:carol@example.org"}
 ```
 
-### 5 · `DELETE { … } INSERT { … } WHERE { … }` — atomic modify
+## Copying between graphs
 
-The atomic combined form. Compute a WHERE pattern; for each
-solution, delete the DELETE template's quads **and** insert the
-INSERT template's quads. The canonical "rewrite the graph in one
-shot" operation.
+Read from one graph and write to another. Unlike
+[`copy_graph`](/v0.6/graphs/#clear-copy-move-drop), you can filter
+what gets copied:
 
 ```sql
--- Rename a predicate across the entire graph.
-SELECT * FROM pgrdf.sparql(
-  'PREFIX old: <http://example.com/old/>
-   PREFIX new: <http://example.com/new/>
-   DELETE { ?s old:title ?t }
-   INSERT { ?s new:label ?t }
-   WHERE  { ?s old:title ?t }');
+SELECT pgrdf.add_graph('http://example.org/adults');
+
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex: <http://example.org/>
+  INSERT { GRAPH <http://example.org/adults> { ?s ex:age ?a } }
+  WHERE  { GRAPH <http://example.org/people> { ?s ex:age ?a FILTER(?a >= 30) } }
+$$);
+--  {"_update": {"form": "INSERT_WHERE", ..., "graphs_touched": ["http://example.org/adults"],
+--               "triples_deleted": 0, "triples_inserted": 2}}
 ```
 
-### 6 · `WITH <iri>` + inline `GRAPH <iri>` — scoped variants
+A target graph that doesn't exist is created. `USING <iri>` before
+`WHERE` restricts the `WHERE` part to one graph without changing where
+the template writes.
 
-`WITH <iri>` is the prefix shortcut that scopes the WHERE + the
-default-graph quads in the template to a single named graph:
+## Creating, clearing and dropping graphs
 
-```sql
-SELECT * FROM pgrdf.sparql(
-  'WITH <http://example.org/g1>
-   DELETE { ?s ?p ?o }
-   WHERE  { ?s <http://example.com/temp> true ; ?p ?o }');
-```
-
-Inline `GRAPH <iri>` works inside both template and WHERE:
-
-```sql
-SELECT * FROM pgrdf.sparql(
-  'INSERT { GRAPH <http://example.org/dst> { ?s ?p ?o } }
-   WHERE  { GRAPH <http://example.org/src> { ?s ?p ?o } }');
--- A cross-graph copy. Same as pgrdf.copy_graph for whole-graph
--- copies — but here you can FILTER the WHERE for selective copy.
-```
-
-## Lifecycle algebra — `DROP / CLEAR / CREATE GRAPH`
-
-SPARQL's graph-level lifecycle keywords route through the SQL
-UDFs you already know:
-
-| SPARQL | Routes to |
+| Operation | Effect |
 |---|---|
-| `DROP GRAPH <iri>` | [`pgrdf.drop_graph(id, cascade => TRUE)`](/v0.6/storage/drop-graph) |
-| `CLEAR GRAPH <iri>` | [`pgrdf.clear_graph(id)`](/v0.6/storage/clear-graph) |
-| `CREATE GRAPH <iri>` | [`pgrdf.add_graph(iri TEXT)`](/v0.6/storage/named-graphs) |
-
-Targets and modifiers:
-
-| Form | Effect |
-|---|---|
-| `DROP/CLEAR DEFAULT` | Operate on the default graph. |
-| `DROP/CLEAR NAMED` | Operate on every named graph except the default. |
-| `DROP/CLEAR ALL` | Operate on every graph. |
-| `DROP GRAPH <iri>` | One specific named graph. |
-| `… SILENT` | Suppress the "graph does not exist" error for absent targets. |
-| `CREATE GRAPH <iri>` | Allocate a new named graph with the given IRI. |
-| `CREATE SILENT GRAPH <iri>` | Same, but no error if the IRI is already bound. |
+| `CREATE GRAPH <iri>` | Create an empty graph. Refused if it already exists. |
+| `CLEAR GRAPH <iri>` | Remove the graph's triples; keep the graph. |
+| `DROP GRAPH <iri>` | Remove the graph and its triples. |
+| `CLEAR DEFAULT` | Remove the default graph's triples. |
+| `CLEAR NAMED` | Remove the triples of every named graph. |
+| `DROP ALL` | Remove every named graph and empty the default graph. |
+| `SILENT` | Add after the keyword (`DROP SILENT GRAPH …`, `CREATE SILENT GRAPH …`) to skip the error when the graph is missing or already exists. |
 
 ```sql
-SELECT * FROM pgrdf.sparql('DROP SILENT GRAPH <http://example.org/stale>');
 SELECT * FROM pgrdf.sparql('CREATE GRAPH <http://example.org/v3>');
-SELECT * FROM pgrdf.sparql('CLEAR DEFAULT');
+SELECT * FROM pgrdf.sparql('DROP SILENT GRAPH <http://example.org/stale>');
 ```
 
-## Previewing without executing — `sparql_parse`
+Without `SILENT`, creating an existing graph or clearing or dropping a
+missing one is refused with an error naming the graph (`graph already
+exists`, `graph not bound`). The same operations are available as SQL
+functions; see [Managing graphs](/v0.6/graphs/).
 
-`pgrdf.sparql_parse(q)` mirrors the executor's UPDATE
-classification on every op, so callers can preview shape,
-target graphs, and routing inputs before running the query.
+## Transactions
 
-Per-op shape:
-
-| Op | Detail fields |
-|---|---|
-| `InsertData` | `triples`, `graphs` |
-| `DeleteData` | `triples`, `graphs` |
-| `DeleteInsert` | `kind` (`INSERT_WHERE` / `DELETE_WHERE` / `DELETE_INSERT_WHERE`), `template_graphs` (each template-side graph IRI; default-graph quads surface as `"DEFAULT"`, variable graphs as `"?var"`), `with_graph` (the `WITH <iri>` IRI when present) |
-| `Clear` / `Drop` | `target` (`DEFAULT` / `NAMED <iri>` / `NAMED_ALL` / `ALL`), `silent` |
-| `Create` | `target` (`NAMED <iri>`), `silent` |
+Updates run in your transaction, so `ROLLBACK` undoes them:
 
 ```sql
-SELECT pgrdf.sparql_parse(
-  'WITH <http://example.org/g1>
-   DELETE { ?s ex:p ?o } INSERT { ?s ex:q ?o }
-   WHERE  { ?s ex:p ?o }');
---  → {"form": "UPDATE", "ops": [{
---       "type": "DeleteInsert",
---       "kind": "DELETE_INSERT_WHERE",
---       "with_graph": "http://example.org/g1",
---       "template_graphs": ["DEFAULT"]
---     }]}
-```
-
-## Worked end-to-end example — atomic predicate rename
-
-```sql
--- 1. Stage some data.
-SELECT pgrdf.parse_turtle('
-@prefix ex: <http://example.com/> .
-ex:alice ex:title "Engineer" .
-ex:bob   ex:title "Manager" .
-', 100);
-
--- 2. Rename ex:title to ex:role across the whole graph in one shot.
 BEGIN;
-  SELECT * FROM pgrdf.sparql(
-    'PREFIX ex: <http://example.com/>
-     DELETE { ?s ex:title ?t }
-     INSERT { ?s ex:role  ?t }
-     WHERE  { ?s ex:title ?t }');
-  --  → {"_update": {"form": "DELETE_INSERT_WHERE", "elapsed_ms": ...}}
-COMMIT;
+SELECT * FROM pgrdf.sparql($$ PREFIX ex: <http://example.org/> INSERT DATA { ex:zed ex:age 99 } $$);
+SELECT * FROM pgrdf.sparql($$ PREFIX ex: <http://example.org/> ASK { ex:zed ex:age 99 } $$);
+--  {"_ask": "true"}
+ROLLBACK;
 
--- 3. Verify.
-SELECT * FROM pgrdf.sparql(
-  'PREFIX ex: <http://example.com/>
-   SELECT ?s ?r WHERE { ?s ex:role ?r }');
---  → {"s": "http://example.com/alice", "r": "Engineer"}
---  → {"s": "http://example.com/bob",   "r": "Manager"}
+SELECT * FROM pgrdf.sparql($$ PREFIX ex: <http://example.org/> ASK { ex:zed ex:age 99 } $$);
+--  {"_ask": "false"}
 ```
 
-If anything between `BEGIN` and `COMMIT` fails — including
-inside the UPDATE — the entire rename rolls back. No half-state.
+If any statement between `BEGIN` and `COMMIT` fails, none of the
+changes are kept.
 
-## Tests
+## Locked graphs
 
-- SQL-side regression: `tests/regression/sql/93-…99-…sql` —
-  one fixture per UPDATE form (INSERT DATA, DELETE DATA,
-  INSERT/WHERE, DELETE/WHERE, DELETE+INSERT/WHERE, lifecycle).
-- W3C-shape conformance:
-  - [`tests/w3c-sparql/27-update-insert-data/`](https://github.com/styk-tv/pgRDF/tree/main/tests/w3c-sparql) — §3.1.1 INSERT DATA, default + named graph.
-  - [`tests/w3c-sparql/28-update-delete-where/`](https://github.com/styk-tv/pgRDF/tree/main/tests/w3c-sparql) — §3.1.3 DELETE WHERE pattern-driven.
-  - [`tests/w3c-sparql/29-update-with-graph-scope/`](https://github.com/styk-tv/pgRDF/tree/main/tests/w3c-sparql) — §3.1.3 ¶3 `WITH <g>` scopes WHERE + template.
-- Each UPDATE fixture uses `setup.sql` instead of `data.ttl` —
-  UPDATE forms LAND state via the query itself, so a default
-  seed path would pre-stage the rows the query is supposed to
-  produce.
-- Test bar at v0.6.14: **294 pgrx + 93 pg_regress + 51
-  W3C-SPARQL + 25 W3C SHACL Core + 3 LUBM**.
+An update that would write to a [locked graph](/v0.6/graphs/#locking-a-graph)
+is refused with SQLSTATE `55P03`, and the message says how to unlock
+it:
+
+```sql
+SELECT pgrdf.lock_graph(pgrdf.graph_id('http://example.org/people'), 'release review');
+
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex: <http://example.org/>
+  INSERT DATA { GRAPH <http://example.org/people> { ex:x ex:y ex:z } }
+$$);
+-- ERROR:  55P03: pgrdf: graph 1 is locked (release review): SPARQL UPDATE refused.
+--         Unlock with pgrdf.unlock_graph(1, '<reason>').
+```
+
+This covers `CLEAR GRAPH` and `DROP GRAPH` too. Updates that only
+touch other graphs are not affected.
+
+## Not supported
+
+- `LOAD <url>` is refused with `0A000`. Load files with
+  [`pgrdf.load_turtle`](/v0.6/storage/load-turtle) or pass the content
+  to [`pgrdf.parse_turtle`](/v0.6/storage/parse-turtle).
+- RDF-star quoted triples are refused.
 
 ## See also
 
-- [BGP joins](/v0.6/query/bgp-joins) — read counterpart to
-  `INSERT WHERE`.
-- [`sparql_parse`](/v0.6/query/sparql-parse) — preview UPDATE
-  shape and routing without execution.
-- [GRAPH `<iri> { … }`](/v0.6/query/graph-clause) — the same
-  scoping mechanic applies inside UPDATE templates / WHERE.
-- [Graph lifecycle UDFs](/v0.6/storage/lifecycle) — the SQL
-  UDFs the SPARQL `DROP / CLEAR / CREATE GRAPH` forms route
-  through.
-- [Forward edge — what's next](/v0.6/query/roadmap) — the
-  complete SPARQL surface, the v0.6 forward plan, and the
-  documented upstream gates.
+- [Inspect a query](/v0.6/query/sparql-parse#update) — see what an
+  update will do before running it.
+- [GRAPH](/v0.6/query/graph-clause) — the same scoping applies inside
+  update patterns.
+- [Errors and refusals](/v0.6/query/error-contract).

@@ -1,99 +1,111 @@
 ---
-title: OWL 2 RL — what the reasoner actually entails
-description: The OWL 2 RL rule set pgRDF materializes via the reasonable crate — subclass and subproperty closure, domain/range, equivalence, inverse, transitive, symmetric, sameAs, property chains — and what OWL 2 RL deliberately leaves out.
+title: OWL 2 RL — what the reasoner entails
+description: What the 'owl-rl' profile of pgrdf.materialize entails. Subclass and subproperty closure, domain and range, equivalence, inverse, transitive and symmetric properties, sameAs, and class restrictions, plus what it doesn't entail and what the lighter 'rdfs' profile covers.
 ---
 
-# OWL 2 RL — what the reasoner actually entails
+# OWL 2 RL — what the reasoner entails
 
-> OWL 2 RL is a profile of OWL 2 designed for **forward-chaining
-> rule-based** reasoners. It's sound, complete for its rule set, and
-> decidable in polynomial time. pgRDF runs it via the
-> [`reasonable`](https://github.com/gtfierro/reasonable) crate.
+> OWL 2 RL is the profile of OWL 2 designed for forward-chaining rule
+> engines, with reasoning in polynomial time. pgRDF's default `'owl-rl'`
+> profile runs it with the
+> [`reasonable`](https://github.com/gtfierro/reasonable) reasoner.
 
-## Rules that materialize in practice
+## What materializes
 
-The rules that fire in real ontologies — and the kind of implicit
-knowledge each makes explicit:
+Each row shows asserted triples and a triple that `materialize` adds.
 
-| Vocabulary | Effect after `materialize` |
-|---|---|
-| `rdfs:subClassOf` (with closure) | Every instance of a subclass is asserted as a typed instance of every ancestor class. Transitive across the chain. |
-| `rdfs:subPropertyOf` (with closure) | Every triple using a sub-property is mirrored using each super-property. |
-| `rdfs:domain` / `rdfs:range` | Subjects of a property acquire its domain class; objects acquire its range class. |
-| `owl:equivalentClass` | Class membership is mirrored both ways. |
-| `owl:equivalentProperty` | Property assertions are mirrored both ways. |
-| `owl:inverseOf` | `(?a p ?b)` materializes `(?b p⁻¹ ?a)`. |
-| `owl:TransitiveProperty` | `(a p b), (b p c)` materializes `(a p c)`, transitively. |
-| `owl:SymmetricProperty` | `(a p b)` materializes `(b p a)`. |
-| `owl:propertyChainAxiom` | A property is entailed where the chain of properties it composes all hold — within the RL bounds. |
-| `owl:sameAs` | Property assertions and class memberships are replicated across the sameAs equivalence class. |
-| `owl:FunctionalProperty` / `owl:InverseFunctionalProperty` | Drives `sameAs` consequences when the data implies it. |
-| Class-construction (`owl:intersectionOf`, `owl:unionOf`, `owl:hasValue`, `owl:someValuesFrom`, `owl:allValuesFrom` in OWL 2 RL-permitted shapes) | Class membership is inferred where the construction's conditions hold. |
+| Vocabulary | Asserted | Inferred |
+|---|---|---|
+| `rdfs:subClassOf` | `ex:Engineer rdfs:subClassOf ex:Person`, `ex:alice a ex:Engineer` | `ex:alice a ex:Person`, across the whole chain |
+| `rdfs:subPropertyOf` | `ex:hasParent rdfs:subPropertyOf ex:hasRelative`, `ex:ann ex:hasParent ex:bea` | `ex:ann ex:hasRelative ex:bea` |
+| `rdfs:domain` / `rdfs:range` | `ex:teaches rdfs:domain ex:Teacher ; rdfs:range ex:Course`, `ex:tom ex:teaches ex:maths` | `ex:tom a ex:Teacher`, `ex:maths a ex:Course` |
+| `owl:equivalentClass` | `ex:Human owl:equivalentClass ex:Person`, `ex:hal a ex:Human` | `ex:hal a ex:Person` |
+| `owl:equivalentProperty` | `ex:likes owl:equivalentProperty ex:fancies`, `ex:ann ex:likes ex:tea` | `ex:ann ex:fancies ex:tea` |
+| `owl:inverseOf` | `ex:knows owl:inverseOf ex:knownBy`, `ex:alice ex:knows ex:bob` | `ex:bob ex:knownBy ex:alice` |
+| `owl:TransitiveProperty` | `ex:tyre ex:partOf ex:wheel`, `ex:wheel ex:partOf ex:car` | `ex:tyre ex:partOf ex:car` |
+| `owl:SymmetricProperty` | `ex:carol ex:marriedTo ex:dave` | `ex:dave ex:marriedTo ex:carol` |
+| `owl:sameAs` | `ex:ali owl:sameAs ex:alice`, `ex:ali ex:worksAt ex:acme` | `ex:alice ex:worksAt ex:acme` |
+| `owl:FunctionalProperty` | `ex:kid ex:hasMother ex:m1 , ex:m2` | `ex:m1 owl:sameAs ex:m2` |
+| `owl:InverseFunctionalProperty` | `ex:x1 ex:hasSSN "123"`, `ex:x2 ex:hasSSN "123"` | `ex:x1 owl:sameAs ex:x2` |
+| `owl:hasValue` restriction | `ex:RedThing` ≡ things with `ex:colour ex:red`; `ex:apple ex:colour ex:red` | `ex:apple a ex:RedThing` |
+| `owl:someValuesFrom` restriction | `ex:Parent` ≡ things with some `ex:hasChild` that is an `ex:Person`; `ex:pat ex:hasChild ex:hal` | `ex:pat a ex:Parent` |
+| `owl:allValuesFrom` restriction | every `ex:ingredient` of an `ex:VeganMeal` is an `ex:Plant`; `ex:lunch a ex:VeganMeal ; ex:ingredient ex:kale` | `ex:kale a ex:Plant` |
+| `owl:intersectionOf` | `ex:WorkingParent` ≡ `ex:Parent` ⊓ `ex:Worker`; `ex:pat` is both | `ex:pat a ex:WorkingParent` |
+| `owl:unionOf` | `ex:Pet` ≡ `ex:Cat` ⊔ `ex:Dog`; `ex:rex a ex:Dog` | `ex:rex a ex:Pet` |
 
-## What OWL 2 RL deliberately **doesn't** support
+Declare the property characteristics as usual, for example
+`ex:partOf a owl:TransitiveProperty`. The profile also adds a few
+axiomatic triples, such as typing each resource as `owl:Thing`.
 
-The full set of restrictions defining OWL 2 RL is in the W3C
-[OWL 2 RL profile spec](https://www.w3.org/TR/owl2-profiles/#OWL_2_RL).
-The cliff-notes version of what's outside the rule set:
+## A worked rule: transitive properties
 
-- General `owl:complementOf` reasoning.
-- `owl:oneOf` over uniqueness implications.
-- Full description-logic class equivalence (the OWL DL profile is
-  computationally harder and is intentionally not supported here).
-- The OWL 2 EL / QL profiles — no `owl:hasSelf`, no role-composition
-  beyond the RL allowance. A TBox that needs EL (SNOMED-style) or QL
-  would need a different reasoner.
-- Custom Datalog rules and DL-Lite-style query rewriting.
+```sql
+SELECT pgrdf.add_graph('urn:example:parts');
+SELECT pgrdf.parse_turtle('
+@prefix ex:  <http://example.com/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
 
-If your ontology uses constructs outside OWL 2 RL, those parts of the
-model don't drive entailments; the rest of the ontology still
-materializes as expected.
-
-## Choosing a lighter rule set — the `'rdfs'` profile
-
-`pgrdf.materialize(graph_id, 'rdfs')` runs only the RDFS closures —
-`rdfs:subClassOf`, `rdfs:subPropertyOf`, `rdfs:domain`, `rdfs:range`
-(the productive RDFS rules rdfs2/3/5/7/9/11) — and skips the OWL 2 RL
-equivalence / inverse / transitive / sameAs / class-construction rules
-above. It is a strict, sound, complete subset of `'owl-rl'`: faster and
-cheaper per graph; pick it when your workload only needs the schema
-closures. The default (`'owl-rl'`, no argument) is unchanged. See
-[Reasoning profile selector](/v0.6/inference/profile-selector).
-
-## A worked rule
-
-`owl:TransitiveProperty` is one of the most useful in practice. Given:
-
-```turtle
-ex:partOf rdf:type owl:TransitiveProperty .
-ex:tire   ex:partOf ex:wheel .
+ex:partOf a owl:TransitiveProperty .
+ex:tyre   ex:partOf ex:wheel .
 ex:wheel  ex:partOf ex:car .
+', pgrdf.graph_id('urn:example:parts'));
+
+SELECT pgrdf.materialize(pgrdf.graph_id('urn:example:parts'));
+
+SELECT * FROM pgrdf.sparql('
+  PREFIX ex: <http://example.com/>
+  SELECT ?o WHERE { ex:tyre ex:partOf ?o }');
+--  {"o": "http://example.com/wheel"}
+--  {"o": "http://example.com/car"}
 ```
 
-After `materialize`, the graph also contains:
+Asking "what is the tyre part of?" returns both the wheel and the car,
+without your application computing the transitive closure. With the
+`'rdfs'` profile the same query returns only `ex:wheel`, because
+transitivity is an OWL rule.
 
-```turtle
-ex:tire   ex:partOf ex:car .
-```
+## What it doesn't entail
 
-A SPARQL query asking "what is the tire part of?" then returns both
-`ex:wheel` and `ex:car` without your application implementing the
-transitive closure itself.
+- **`owl:propertyChainAxiom`.** A chain such as `ex:hasGrandparent`
+  defined as `( ex:hasParent ex:hasParent )` produces no triples. Query
+  the chain directly with two triple patterns,
+  `?a ex:hasParent ?b . ?b ex:hasParent ?c`. SPARQL sequence paths
+  `p1/p2` aren't supported.
+- **Anything outside OWL 2 RL.** The W3C
+  [OWL 2 RL profile](https://www.w3.org/TR/owl2-profiles/#OWL_2_RL)
+  excludes, for example, general `owl:complementOf` reasoning, full
+  description-logic class equivalence, and the OWL 2 EL and QL
+  profiles. An ontology that relies on those features (SNOMED-style EL
+  ontologies, for example) needs a different reasoner for those parts.
+- **Custom rules.** There is no user-defined rule language. For a
+  derived fact outside OWL 2 RL, write it with SPARQL
+  [UPDATE](/v0.6/query/update) (`INSERT … WHERE`). The result is then
+  asserted, not inferred, and `materialize` won't replace it.
 
-## Why a project manager cares
+Constructs outside the rule set don't stop the rest of the ontology from
+materializing.
 
-OWL 2 RL is the standard the W3C-aligned ontology community publishes
-against. Ontologists ship ontologies in OWL 2 RL because the rule set
-is **decidable in polynomial time** — and pgRDF runs that exact rule
-set. Application queries written against the *surface* shape match
-implicit knowledge without the application carrying the reasoning
-burden.
+## The lighter `'rdfs'` profile
+
+`pgrdf.materialize(graph_id, 'rdfs')` computes only the RDFS closures:
+`rdfs:subClassOf`, `rdfs:subPropertyOf`, `rdfs:domain` and `rdfs:range`.
+None of the OWL rules in the table above fire. It costs less per graph;
+pick it when you only need the class and property hierarchy. See
+[Reasoning profiles](/v0.6/inference/profile-selector).
+
+## Why it matters
+
+Much of the ontology community publishes against OWL 2 RL because its
+rule set is tractable. Running that rule set inside the database means
+application queries written against the ontology's vocabulary also
+match what the ontology implies, without the application carrying the
+reasoning.
 
 ## See also
 
-- [Mental model](/v0.6/inference/mental-model).
-- [Worked example](/v0.6/inference/example).
-- [Scale of reasoning](/v0.6/inference/scale) — the single-threaded
-  cost model and the right-sizing rule.
-- [`docs/04-inference.md`](https://github.com/styk-tv/pgRDF/blob/main/docs/04-inference.md)
-  — engineering doc.
+- [Mental model](/v0.6/inference/mental-model)
+- [Worked example](/v0.6/inference/example)
+- [Scale of reasoning](/v0.6/inference/scale): the single-threaded cost
+  model and how to size the graph you reason over.
+
+[**Next: Idempotence and scheduling →**](/v0.6/inference/idempotence)

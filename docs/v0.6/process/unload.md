@@ -1,48 +1,143 @@
 ---
-title: Unload — the park-graph verb (roadmap)
-description: Unload parks a large source graph so it is not consuming the working set while you reason over a carved slice. Unload is on the roadmap (C4 park-graph lifecycle, v0.6.18), not shipped in v0.6.14; the manual DETACH/separate-instance approach works today.
+title: Unload — package and remove a graph
+description: Unload takes a graph out of the database without losing it. export_graph writes canonical N-Triples, graph_manifest writes a certificate you can check offline with sha256sum, and drop_graph (or clear_graph) removes the graph. Restore by loading the file into a new graph.
 ---
 
-# <span class="material-symbols-outlined icon-orange">layers_clear</span>Unload <span class="material-symbols-outlined icon-orange">rocket_launch</span>
+# <span class="material-symbols-outlined icon-blue">layers_clear</span>Unload
 
-> **Park** the full source graph once you have [Carved](/v0.6/process/carve)
-> the slice you need — so the big graph is not holding the working set
-> while [Reason](/v0.6/process/reason) runs over the slice.
+> Take a graph out of the database without losing it: **package** it
+> as a canonical file plus a manifest that anyone can verify offline,
+> then **remove** it. Typical cases: dropping a large source once
+> you've [carved](/v0.6/process/carve) your slice, archiving a finished
+> result, or handing a graph to someone else.
 
-::: warning Roadmap — not shipped in v0.6.14
-Unload is **C4 — the park-graph lifecycle (v0.6.18)** on the
-[Roadmap](/v0.6/roadmap/): a `park_graph` / `unpark_graph` pair that
-offloads a graph's working set and brings it back on demand. The
-one-call verbs are **not yet shipped**. The manual approaches below
-work on v0.6.14 today.
-:::
+## How you run it
 
-## What it will do
+```sql
+pgrdf.export_graph(graph_id BIGINT)                         → SETOF TEXT
+pgrdf.graph_manifest(graph_id BIGINT)                       → JSONB
+pgrdf.drop_graph(iri TEXT | id BIGINT, cascade BOOLEAN DEFAULT true) → BIGINT
+pgrdf.clear_graph(iri TEXT | id BIGINT)                     → BIGINT
+```
 
-After you carve a right-sized slice, the full source graph is dead
-weight for the reasoning step — it occupies buffer cache and disk you
-would rather give the slice. Unload parks it: `park_graph` releases the
-graph's working set (its indexes, its share of cache) without dropping
-the data; `unpark_graph` restores it when you need the full graph
-again.
+- `export_graph` returns the graph's asserted triples as canonical
+  N-Triples, one triple per row, byte-sorted.
+- `graph_manifest` describes the graph and its export in one JSON
+  document, including the SHA-256 of the exported bytes.
+- `drop_graph` removes the graph and its triples. `clear_graph`
+  removes the triples but keeps the graph, empty, under the same IRI.
 
-## The manual approximation today (v0.6.14)
+## Step 1 — package
 
-- **Same instance** — [`DETACH PARTITION`](/v0.6/storage/graph-partitions)
-  the big graph and drop its hexastore indexes, so only the carved
-  slice's indexes occupy cache. Re-attach when you need it back.
-- **Separate instance** — keep the full source graph in its own
-  PostgreSQL instance and simply stop it while you reason on the slice
-  elsewhere.
+Write the content and the manifest to files. These commands use the
+Docker container from the
+[install page](/v0.6/operations/install#try-it-in-two-minutes); with a
+local server, drop the `docker exec pgrdf` prefix.
 
-## Where it will sit in a chain
+```sh
+Q="pgrdf.graph_id('http://example.org/products')"
 
-**After [Carve](/v0.6/process/carve) (and Sealing the slice), before
-[Reason](/v0.6/process/reason).** Unload is the step that frees the box
-for single-threaded reasoning over the slice.
+docker exec pgrdf psql -U postgres -Atc "SELECT * FROM pgrdf.export_graph($Q)" > products.nt
+docker exec pgrdf psql -U postgres -Atc "SELECT pgrdf.graph_manifest($Q)"      > products.manifest.json
+```
+
+For the four-triple `products` graph from [Seal](/v0.6/process/seal),
+`products.nt` holds:
+
+```
+<http://example.org/gadget> <http://example.org/label> "Gadget" .
+<http://example.org/gadget> <http://example.org/price> "25"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<http://example.org/widget> <http://example.org/label> "Widget" .
+<http://example.org/widget> <http://example.org/price> "10"^^<http://www.w3.org/2001/XMLSchema#integer> .
+```
+
+## Step 2 — verify, without a database
+
+Anyone holding the two files can check that the content is intact:
+
+```sh
+sha256sum products.nt
+# b397118cdba33a34831c8f376308f78a38a0b6336e206f3e60e09494d9b5d2de  products.nt
+
+jq -r .digests.bytes.value products.manifest.json
+# b397118cdba33a34831c8f376308f78a38a0b6336e206f3e60e09494d9b5d2de
+```
+
+The two hashes must match. On macOS without GNU coreutils, use
+`shasum -a 256`.
+
+## Step 3 — remove
+
+```sql
+SELECT pgrdf.drop_graph('http://example.org/products');
+-- → 4   (triples removed)
+```
+
+A [sealed](/v0.6/process/seal) graph refuses to be dropped:
+
+```
+ERROR:  55P03: pgrdf: graph 1 is locked (release review): drop_graph refused.
+        Unlock with pgrdf.unlock_graph(1, '<reason>').
+```
+
+Unlock it first, giving the reason:
+
+```sql
+SELECT pgrdf.unlock_graph(pgrdf.graph_id('http://example.org/products'), 'packaged');
+SELECT pgrdf.drop_graph('http://example.org/products');
+```
+
+Check it's gone:
+
+```sql
+SELECT iri FROM pgrdf.graph_inventory();
+--         iri
+-- -------------------
+--  urn:pgrdf:graph:0
+```
+
+Details:
+
+- **Drop by IRI refuses an unknown IRI** (`42704`), so a typo can't
+  silently drop nothing.
+- **`cascade => false` refuses when the graph holds inferred triples**
+  (`2BP01`). The default, `cascade => true`, removes them with it.
+- **The default graph (`0`) can't be dropped** (`22023`). Load data
+  into named graphs you create with `add_graph`, so there's always a
+  graph you can drop.
+- **To empty a graph but keep its name**, use `clear_graph` instead.
+  It returns the number of triples removed and leaves an empty graph
+  in the inventory.
+
+## Restoring
+
+N-Triples is valid Turtle, so any loader reads the export back. Load
+it into a **new** graph and compare its identity digest with the
+manifest:
+
+```sql
+SELECT pgrdf.load_turtle('/tmp/products.nt',
+         pgrdf.add_graph('http://example.org/products-restored'));      -- → 4
+SELECT pgrdf.graph_digest(pgrdf.graph_id('http://example.org/products-restored'));
+-- → b397118cdba33a34831c8f376308f78a38a0b6336e206f3e60e09494d9b5d2de
+--   equals digests.identity.value in products.manifest.json
+```
+
+The file has to be on the database server (`docker cp products.nt
+pgrdf:/tmp/products.nt`). Inferred triples, locks and materialization
+state are not carried: the manifest's `not_carried` list says so.
+Re-run `materialize` on the restored graph if you need its inferred
+triples. The full recipe is in
+[Identity and export](/v0.6/identity/).
+
+## Where it sits in a chain
+
+**Last.** Unload a graph once nothing in the chain needs it in the
+database: the source after [Carve](/v0.6/process/carve), or a result
+after [Seal](/v0.6/process/seal).
 
 ## See also
 
-- [Roadmap](/v0.6/roadmap/) — C4, the park-graph lifecycle (v0.6.18).
-- [Per-graph LIST partitions](/v0.6/storage/graph-partitions) — the `DETACH PARTITION` primitive behind the manual approach.
-- [Pattern: Ingest → Carve → Reason](/v0.6/process/pattern-carve) — where Unload fits.
+- [Identity and export](/v0.6/identity/) — digests, export and the manifest in detail.
+- [Clear, copy, move, drop](/v0.6/graphs/#clear-copy-move-drop) — the graph operations reference.
+- [Pattern: Ingest → Carve → Reason](/v0.6/process/pattern-carve) — unloading the source after carving.

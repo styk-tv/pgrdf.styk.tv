@@ -1,194 +1,260 @@
 ---
-title: Property paths — ^ + * ? | with materialised-closure fallback
-description: Full SPARQL 1.1 property paths in pgRDF — inverse, one-or-more, zero-or-more, zero-or-one, alternation. Recursive CTEs, cycle-safe, depth-guarded, with a materialised-closure no-CTE fast path.
+title: Property paths
+description: SPARQL 1.1 property paths in pgRDF — inverse (^), one or more (+), zero or more (*), zero or one (?) and alternatives (|), with a depth limit, truncation warnings, and a faster path after materialize.
 ---
 
 # Property paths
 
-> Full SPARQL 1.1 property paths — `^` `+` `*` `?` `|`. They
-> compose for free with named-graph scoping, BGP joins,
-> OPTIONAL/UNION/MINUS, CONSTRUCT, and UPDATE WHERE bodies,
-> because path support is recognised at the single WHERE
-> chokepoint every query form routes through.
+A property path matches a route through the graph instead of a single
+edge: "everyone Alice reports to, directly or indirectly" is one
+pattern.
 
-## What it does
-
-A property path lets one triple pattern match a *route* through
-the graph, not just a single edge. pgRDF supports the operators
-that matter in practice:
-
-| Operator | SPARQL | Means |
+| Path | Written | Matches |
 |---|---|---|
-| `^` inverse | `?s ^p ?o` | the `p` edge walked backwards (`?o p ?s`) |
-| `+` one-or-more | `?s p+ ?o` | transitive closure — **non-reflexive** |
-| `*` zero-or-more | `?s p* ?o` | reflexive transitive closure (includes the node itself) |
-| `?` zero-or-one | `?s p? ?o` | the direct edge **or** identity |
-| `\|` alternation | `?s (a\|b) ?o` | either predicate — a single non-reflexive step |
+| Inverse | `?s ^p ?o` | the edge `?o p ?s`, walked backwards |
+| One or more | `?s p+ ?o` | one or more `p` steps; the start node is not included |
+| Zero or more | `?s p* ?o` | like `p+`, plus the start node itself |
+| Zero or one | `?s p? ?o` | the start node, or one `p` step |
+| Alternatives | `?s (p1\|p2) ?o` | one step along either predicate |
 
-Plus every composition the four combine into: `^p+`, `(^p)+`,
-`^(p*)`, `(a\|b)+`, `(a\|b)*`, `(a\|b)?`, `^(a\|b)`, `(^a\|^b)`, …
+They combine: `^p+` and `(p1|p2)+` work. A path can go wherever a
+triple pattern can: joined with other patterns, inside `GRAPH` and
+`OPTIONAL`, in `ASK` and [`pgrdf.construct()`](/v0.6/query/construct),
+and in the `WHERE` of a [SPARQL UPDATE](/v0.6/query/update).
 
-**Out of scope:** negated property sets `!(…)` (panics with a
-stable prefix). **Use a multi-pattern BGP for sequences** —
-`?s p1/p2 ?o` is written `{ ?s p1 ?m . ?m p2 ?o }`; an explicit
-`Sequence` path-expression is rejected with a pointer to the BGP
-form. A gated remainder (an alternation arm that is itself a
-sequence/recursive path, e.g. `(a/b|c)` or `(p1/p2)+`) is
-preview-panic by spec allowance — `sparql_parse` reports it in
-`unsupported_algebra` rather than panicking.
+**Not supported** (refused with an error):
 
-## Why you'd use it
+- Sequence paths `p1/p2`. Write two patterns joined on a variable:
+  `?s p1 ?mid . ?mid p2 ?o`.
+- Negated property sets `!(p)`. Match `?p` and exclude it with
+  `FILTER(?p != …)` (see [FILTER](/v0.6/query/filter#iris-and-term-types)).
+- Nested forms such as `(p1/p2)+` or `(p1/p2|p3)`.
 
-<div class="icon-bullets">
+## Example data
 
-- <span class="material-symbols-outlined">groups</span> **Project managers** — "everything transitively under this category" / "anyone in this org's reporting chain" become a single pattern, not an application-side graph walk.
-- <span class="material-symbols-outlined">query_stats</span> **Data scientists** — ancestor/descendant closures, reachability, and bidirectional traversal in one SPARQL line; the result is JSONB rows you join against your SQL tables.
-- <span class="material-symbols-outlined">school</span> **Ontologists** — `rdfs:subClassOf+` / `rdfs:subClassOf*` is *the* canonical class-hierarchy query. With the materialised-closure fast path (below) it's also cheap.
-- <span class="material-symbols-outlined">code</span> **Backend engineers** — recursion is pushed into Postgres's `WITH RECURSIVE` with cycle-safety and a configurable depth cap; no recursive application code.
-- <span class="material-symbols-outlined">settings</span> **Operators** — the depth guard truncates instead of erroring; `pgrdf.stats().path_depth_truncations` tells you when a cap is being hit.
+These examples use their own graph: a small class hierarchy and a
+reporting chain.
 
-</div>
-
-## `+` — transitive closure (non-reflexive)
-
-```sparql
-PREFIX ex: <http://example.org/>
--- Over a subClassOf-style chain c1 → c2 → … → c11:
-SELECT ?x WHERE { ?x ex:sub+ ex:c11 }
---  → c1 … c10   (10 ancestors; a node is NOT its own ancestor)
+```sql
+SELECT pgrdf.add_graph('http://example.org/org');
+SELECT pgrdf.parse_turtle($$
+@prefix ex:   <http://example.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+ex:Engineer rdfs:subClassOf ex:Employee .
+ex:Manager  rdfs:subClassOf ex:Employee .
+ex:Employee rdfs:subClassOf ex:Person .
+ex:Person   rdfs:subClassOf ex:Agent .
+ex:Employee rdfs:label "Employee" .
+ex:alice ex:reportsTo ex:bob .
+ex:bob   ex:reportsTo ex:dana .
+ex:dana  ex:reportsTo ex:erin .
+ex:carol ex:mentors  ex:alice .
+ex:alice a ex:Engineer .
+$$, pgrdf.graph_id('http://example.org/org'));
+--  10
 ```
 
-`+` lowers to a `WITH RECURSIVE` CTE exposed as a derived FROM
-relation, so it joins to ordinary triple patterns, GRAPH scoping,
-and `pgrdf.construct` exactly like a plain triple. **Cycles are
-safe** — the CTE uses Postgres's `CYCLE src, dst SET … USING …`
-clause (PG 14+), so a cyclic graph terminates after one lap
-instead of looping forever.
+When you're done, remove it with
+`SELECT pgrdf.drop_graph('http://example.org/org');` so it doesn't
+show up in other examples.
 
-## `*` and `?` — the W3C §9.3 zero-length semantics
+## `+` — one or more steps
 
-`*` is the **reflexive** closure (`+` plus identity); `?` is the
-single direct edge plus identity (no recursion):
+Everything that is a subclass of `ex:Agent`, directly or indirectly:
 
-```sparql
-PREFIX ex: <http://example.org/>
-SELECT ?x WHERE { ?x ex:sub* ex:c11 }   -- → c1 … c10 AND c11 itself (reflexive)
-SELECT ?o WHERE { ex:c1 ex:sub? ?o }    -- → c1 (identity) AND c2 (direct edge) only
+```sql
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex:   <http://example.org/>
+  PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+  SELECT ?c WHERE { ?c rdfs:subClassOf+ ex:Agent } ORDER BY ?c
+$$);
+--  {"c": "http://example.org/Employee"}
+--  {"c": "http://example.org/Engineer"}
+--  {"c": "http://example.org/Manager"}
+--  {"c": "http://example.org/Person"}
 ```
 
-The "zero-length" pairs follow the precise W3C SPARQL 1.1 §9.3
-rules:
+Everyone above Alice in the reporting chain:
 
-| Pattern | Zero-length contribution |
+```sql
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex: <http://example.org/>
+  SELECT ?boss WHERE { ex:alice ex:reportsTo+ ?boss } ORDER BY ?boss
+$$);
+--  {"boss": "http://example.org/bob"}
+--  {"boss": "http://example.org/dana"}
+--  {"boss": "http://example.org/erin"}
+```
+
+Cycles are safe: if the chain loops back to Alice, the walk still
+ends, and each node is returned once.
+
+## `*` and `?` — including the start node
+
+`*` adds the start node to the `+` result; `?` is the start node plus
+one step:
+
+```sql
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex:   <http://example.org/>
+  PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+  SELECT ?c WHERE { ex:Engineer rdfs:subClassOf* ?c } ORDER BY ?c
+$$);
+--  {"c": "http://example.org/Agent"}
+--  {"c": "http://example.org/Employee"}
+--  {"c": "http://example.org/Engineer"}
+--  {"c": "http://example.org/Person"}
+
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex:   <http://example.org/>
+  PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+  SELECT ?c WHERE { ex:Engineer rdfs:subClassOf? ?c } ORDER BY ?c
+$$);
+--  {"c": "http://example.org/Employee"}
+--  {"c": "http://example.org/Engineer"}
+```
+
+The start node counts even when it appears nowhere in the data:
+`ex:nobody ex:reportsTo* ?x` returns `ex:nobody`.
+
+## `^` — inverse
+
+Who reports to Bob, and everyone below Erin:
+
+```sql
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex: <http://example.org/>
+  SELECT ?who WHERE { ex:bob ^ex:reportsTo ?who }
+$$);
+--  {"who": "http://example.org/alice"}
+
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex: <http://example.org/>
+  SELECT ?who WHERE { ex:erin ^ex:reportsTo+ ?who } ORDER BY ?who
+$$);
+--  {"who": "http://example.org/alice"}
+--  {"who": "http://example.org/bob"}
+--  {"who": "http://example.org/dana"}
+```
+
+## `|` — alternatives
+
+Follow either relation, as many steps as needed:
+
+```sql
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex: <http://example.org/>
+  SELECT ?y WHERE { ex:carol (ex:reportsTo|ex:mentors)+ ?y } ORDER BY ?y
+$$);
+--  {"y": "http://example.org/alice"}
+--  {"y": "http://example.org/bob"}
+--  {"y": "http://example.org/dana"}
+--  {"y": "http://example.org/erin"}
+```
+
+## Combining with other patterns
+
+A path joins like any triple pattern. Here it runs inside a `GRAPH`
+clause, next to a plain pattern, with an `OPTIONAL` label:
+
+```sql
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex:   <http://example.org/>
+  PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+  SELECT ?person ?class ?label WHERE {
+    GRAPH <http://example.org/org> {
+      ?person a ?type .
+      ?type rdfs:subClassOf* ?class
+    }
+    OPTIONAL { ?class rdfs:label ?label }
+  } ORDER BY ?class
+$$);
+--  {"class": "http://example.org/Agent", "label": null, "person": "http://example.org/alice"}
+--  {"class": "http://example.org/Employee", "label": "Employee", "person": "http://example.org/alice"}
+--  {"class": "http://example.org/Engineer", "label": null, "person": "http://example.org/alice"}
+--  {"class": "http://example.org/Person", "label": null, "person": "http://example.org/alice"}
+```
+
+## Depth limit {#depth-limit}
+
+A `+` or `*` walk stops after `pgrdf.path_max_depth` steps: 64 by
+default, settable per session from 1 to 1024. When a walk is cut short,
+some answers are missing, and pgRDF tells you:
+
+```sql
+SET pgrdf.path_max_depth = 2;
+SELECT * FROM pgrdf.sparql($$
+  PREFIX ex: <http://example.org/>
+  SELECT ?boss WHERE { ex:alice ex:reportsTo+ ?boss } ORDER BY ?boss
+$$);
+-- WARNING:  sparql: property path truncated at pgrdf.path_max_depth=2 — longer paths are
+--           missing from this result; raise pgrdf.path_max_depth, or
+--           SET pgrdf.on_path_truncation = 'error' to forbid partial results
+--  {"boss": "http://example.org/bob"}
+--  {"boss": "http://example.org/dana"}
+
+SELECT pgrdf.last_call_stats();
+--  {"filter_clauses_dropped": 0, "path_depth_truncations": 1}
+```
+
+`pgrdf.last_call_stats()` describes the last `sparql`, `construct` or
+`describe` call in your session. Both numbers at zero means the answer
+was complete.
+
+`pgrdf.on_path_truncation` decides what a cut-short walk does:
+
+| Value | Effect |
 |---|---|
-| `<x> p* ?o` (subject bound) | `{(x,x)}` **unconditionally** — even if `<x>` is in no graph |
-| `?s p* <y>` (object bound) | symmetric: `{(y,y)}` unconditionally |
-| `<x> p* <y>` (both bound) | true iff `x == y` **or** `x p+ y` |
-| `?s p* ?o` (both var) | `{(n,n)}` for every node of the active scope |
+| `warn` (default) | Return the partial result with the `WARNING` above. |
+| `error` | Refuse the query with SQLSTATE `54000`. |
+| `count` | Return the partial result without a warning; it is still counted in `last_call_stats()`. |
 
-A **bound** endpoint's self-pair holds even when the IRI isn't a
-term in the data — pgRDF registers the queried IRI as an RDF term
-reference (**no quad is added**; the graph is unchanged) so the
-opposite variable resolves. An **unbound** endpoint's node-set is
-the DISTINCT subject∪object of the active scope; under
-`GRAPH <iri>` / `GRAPH ?g` it is scoped to that graph's nodes.
-
-## `|` — alternation (single step)
-
-```sparql
-PREFIX ex: <http://example.org/>
-SELECT ?c ?who WHERE { ?c (ex:parent|ex:guardian) ?who }
---  parent ∪ guardian edges — one non-reflexive step, no recursion
+```sql
+SET pgrdf.on_path_truncation = 'error';
+-- the same query now fails:
+-- ERROR:  54000: sparql: property path truncated at pgrdf.path_max_depth=2
+--         (pgrdf.on_path_truncation=error forbids partial results)
+RESET pgrdf.on_path_truncation;
+RESET pgrdf.path_max_depth;
 ```
 
-Internally every recursive/optional/alternation builder matches
-the predicate as `predicate_id IN (…)`, so a 1-element set is
-byte-identical to `= $P` and `|` is just a wider set — the
-"union of per-predicate scans" done as one scan. The recursion
-compositions `(a|b)+` / `(a|b)*` / `(a|b)?` make the alternation
-the recursive step's predicate set.
+`pgrdf.stats()->'path_depth_truncations'` keeps a server-wide running
+total. See also
+[Was the answer complete?](/v0.6/operations/errors#was-the-answer-complete)
+and [Settings](/v0.6/operations/errors#settings).
 
-## Depth guard — `pgrdf.path_max_depth`
+## Faster after materialize
 
-A `GucContext::Userset` integer, default **64**, range
-**1–1024**. Bounds the recursive walk. A traversal that would go
-beyond the cap returns the **truncated** result set — it does
-**not** error — and bumps a cross-backend counter:
+After [`pgrdf.materialize()`](/v0.6/inference/) has computed a graph's
+inferred triples, a `+` or `*` path over `rdfs:subClassOf` or
+`owl:sameAs` reads those triples directly instead of walking the chain
+step by step. The answer is the same, and the query is a plain index
+lookup.
 
-```sparql
-SET pgrdf.path_max_depth = 3;
-PREFIX ex: <http://example.org/>
-SELECT ?o WHERE { ex:c1 ex:sub+ ?o }     -- → c2,c3,c4 only (truncated)
--- SELECT pgrdf.stats()->>'path_depth_truncations'   → > 0
+`pgrdf.sparql_sql()` shows the SQL a query will run, so you can see
+the change:
+
+```sql
+SELECT pgrdf.sparql_sql($$
+  PREFIX ex:   <http://example.org/>
+  PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+  SELECT ?c WHERE { ?c rdfs:subClassOf+ ex:Agent }
+$$) ~* 'recursive' AS walks_the_chain;
+--  walks_the_chain
+-- -----------------
+--  t
+
+SELECT pgrdf.materialize(pgrdf.graph_id('http://example.org/org'), 'rdfs');
+
+-- the same check now returns f; the query still returns the same four classes
 ```
 
-`path_depth_truncations` is zeroed by `pgrdf.shmem_reset()`. It
-never under-counts; it may benignly over-count when the cut node
-was already reached by a shorter path (permitted by LLD §7.2).
-
-## Materialised-closure no-CTE fast path
-
-When [`pgrdf.materialize(graph_id)`](/v0.6/inference/) has
-already entailed the transitive closure of a path's predicate, a
-recursive CTE is wasted work — every transitive pair is already a
-direct `is_inferred = TRUE` edge. For a `+`/`*` over a **single**
-well-known transitive predicate (`rdfs:subClassOf`,
-`rdfs:subPropertyOf`, `owl:sameAs`), the translator probes for a
-materialised row and, if present, emits a **direct match instead
-of the recursive CTE**:
-
-- `+` → the non-reflexive single step
-- `*` → that step `UNION` the §9.3 zero-length set
-
-The executed plan carries **no `CTE Scan`** and the result set is
-**byte-identical** to the recursive walk — the optimisation is
-semantics-preserving. This is the payoff loop between
-[inference](/v0.6/inference/) and query: materialise once, then
-every `subClassOf+` query is a plain index lookup.
-
-::: tip Debug hook
-`pgrdf.sparql_sql(q TEXT) → TEXT` returns the translated SQL
-(dictionary ids inlined) — useful to `EXPLAIN`-scrape and confirm
-the no-CTE fast path actually fired.
-:::
-
-## Composition
-
-Because `GraphPattern::Path` is recognised at the single shared
-WHERE chokepoint, paths inherit into **every** query form at
-once — SELECT, ASK, [`pgrdf.construct`](/v0.6/query/construct),
-and [SPARQL UPDATE](/v0.6/query/update) WHERE bodies. They join
-to ordinary BGP patterns, [named-graph scoping](/v0.6/query/graph-clause),
-and [OPTIONAL/UNION/MINUS](/v0.6/query/optional) with no
-special-casing.
-
-```sparql
-PREFIX ex: <http://example.org/>
--- A path inside a GRAPH clause, joined to a plain triple,
--- with an OPTIONAL — all composing freely:
-SELECT ?person ?ancestorClass ?label WHERE {
-  GRAPH <http://example.org/hr> {
-    ?person a ?type .
-    ?type rdfs:subClassOf+ ?ancestorClass
-  }
-  OPTIONAL { ?ancestorClass rdfs:label ?label }
-}
-```
-
-## Tests
-
-- [`tests/regression/sql/108-property-path-inverse.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/108-property-path-inverse.sql)
-- [`tests/regression/sql/109-property-path-plus.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/109-property-path-plus.sql)
-- [`tests/regression/sql/110-property-path-star-opt.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/110-property-path-star-opt.sql)
-- [`tests/regression/sql/111-property-path-materialised-closure.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/111-property-path-materialised-closure.sql)
-- W3C-shape fixtures `36-path-inverse` … `41-path-materialised`.
+`EXPLAIN` of that SQL no longer shows a recursive CTE; see
+[Inspect a query](/v0.6/query/sparql-parse#explain).
 
 ## See also
 
-- [Inference](/v0.6/inference/) — materialise a closure once, then
-  the no-CTE fast path makes `subClassOf+` a plain lookup.
-- [GRAPH clause](/v0.6/query/graph-clause) — paths scope to a
-  named graph for free.
-- [`sparql_parse`](/v0.6/query/sparql-parse) — lowers the full
-  executable path set; flags only the gated remainder.
-- [Forward edge](/v0.6/query/roadmap) — what's still pre-v1.0.
+- [Reasoning](/v0.6/inference/): compute the closure once with
+  `materialize`.
+- [GRAPH](/v0.6/query/graph-clause): scope a path to one graph.
+- [Not supported](/v0.6/query/#not-supported).

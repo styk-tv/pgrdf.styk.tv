@@ -1,57 +1,55 @@
-# Multi-version Postgres support
+---
+title: Supported platforms
+description: pgRDF runs on PostgreSQL 18 on Linux x86-64 and arm64 with glibc 2.39 or newer, loaded through shared_preload_libraries.
+---
 
-> pgRDF builds against PostgreSQL **14, 15, 16, and 17**.
-> During the v0.6 line, **PostgreSQL 17 is the supported head**:
-> the pg14/15/16 build matrix is temporarily paused under a
-> stabilization window, with the head test bar — **294 pgrx + 93
-> pg_regress + 51 W3C-SPARQL + 25 W3C SHACL Core + 3 LUBM** —
-> running on PostgreSQL 17 in CI.
+# <span class="material-symbols-outlined">settings</span>Supported platforms
 
-## The pg17-only stabilization window
-
-The v0.6 bulk-ingest line (streaming loader, native staged
-background-worker loader, dictionary-btree fix, self-tuning)
-moves fast, and each change is validated against PostgreSQL 17.
-To keep the release cadence tight, the **pg14 / pg15 / pg16 build
-matrix is paused** for the duration of the stabilization window.
-
-- **PostgreSQL 17 is the supported head** — the published OCI
-  bundle, release tarballs, and `LATEST.md` track pg17.
-- The paused pg14/15/16 build steps are **preserved in the CI
-  workflow YAML as comments**, not deleted — they resume once the
-  v0.6 ingest surface is stable, restoring the four-major matrix.
-
-## Supported versions
-
-| Postgres major | Status | Notes |
-|---|---|---|
-| 14 | ⏸ paused | Build leaf paused during the stabilization window; preserved in CI YAML comments, resumes once the matrix is stable. |
-| 15 | ⏸ paused | As above. |
-| 16 | ⏸ paused | As above. |
-| 17 | ✅ supported head | Active in CI; default in `compose-up`; the published artifact. |
-| 18 | ⏳ v0.6-FUTURE | Held to the pgrx 0.16 pin; pgrx 0.18.x does not yet build cleanly upstream. Documented in [ERRATA E-006](https://github.com/styk-tv/pgRDF/blob/main/specs/ERRATA.v0.2.md). Lands once pgrx ships a working 0.18.x — an upstream gate, not a pgRDF gap. |
-
-## What's tested at the head
-
-| Layer | Coverage |
+| | Supported |
 |---|---|
-| `just test` — pgrx integration | PostgreSQL 17 (head) |
-| `just test-regression` — compose | PostgreSQL 17 (the compose target) |
-| `just test-w3c` — W3C SPARQL conformance | PostgreSQL 17 |
-| `just test-lubm` | PostgreSQL 17 |
-| `just test-everything` | full sweep at the head |
+| PostgreSQL | **18** |
+| CPU | x86-64 (`amd64`) and arm64 (`aarch64`) |
+| Operating system | Linux with **glibc 2.39 or newer**: the official `postgres:18` Docker image, Debian 13, Ubuntu 24.04 and later |
+| Not supported | musl-based systems such as Alpine; PostgreSQL versions before 18 |
 
-## Which `cargo pgrx` feature to pass
+Each [release](https://github.com/styk-tv/pgRDF/releases) publishes one
+archive per architecture, `pgrdf-<version>-pg18-glibc-amd64.tar.gz` and
+`pgrdf-<version>-pg18-glibc-arm64.tar.gz`, plus a signed OCI bundle.
+See [Install](/v0.6/operations/install) for every route.
 
-pgrx uses per-PG features. When building or running tests
-locally, pick one explicitly:
+## Server requirements
 
-```bash
-cargo pgrx run pg17 --features pg17
-cargo pgrx test pg17 --features pg17
+- **`shared_preload_libraries = 'pgrdf'`**, followed by a server
+  restart (a reload is not enough). Without it the extension still
+  installs and most functions work, but the shared term cache and the
+  parallel staged loader are unavailable.
+- **A superuser for `CREATE EXTENSION pgrdf`.** Applications can then
+  use an ordinary role; see
+  [Using pgRDF from an application role](/v0.6/operations/install#using-pgrdf-from-an-application-role).
+- **Optional:** PostgreSQL 18 can load pgRDF from a directory of its own
+  (`extension_control_path`, `dynamic_library_path`). See
+  [Keep pgRDF in its own directory](/v0.6/operations/install#keep-pgrdf-in-its-own-directory).
+
+## Check a server
+
+```sql
+SELECT current_setting('server_version_num')::int / 10000 AS pg_major,   -- 18
+       current_setting('shared_preload_libraries')        AS preload,    -- includes pgrdf
+       pgrdf.stats() -> 'shmem_ready'                     AS shmem_ready; -- true
 ```
 
-There is **no default feature** — `default = []` — to avoid the
-"build silently picked the wrong PG version" failure mode. Once
-the matrix resumes, the same per-PG features (`pg14` … `pg16`)
-return for cross-version builds.
+```
+ pg_major | preload | shmem_ready
+----------+---------+-------------
+       18 | pgrdf   | true
+```
+
+On the host, `ldd --version` prints the glibc version; the
+`postgres:18` image ships glibc 2.41.
+
+## Upgrades
+
+Install the new release's files, restart PostgreSQL, then run
+`ALTER EXTENSION pgrdf UPDATE` in each database that uses pgRDF.
+Upgrade scripts cover 0.6.22 and later. See
+[Upgrading](/v0.6/operations/install#upgrading).

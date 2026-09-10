@@ -1,41 +1,60 @@
-# UNION — disjoint pattern alternatives
+# UNION — alternative patterns
 
-> `{ A } UNION { B }` is a real set union of solution mappings.
-> Variables only present in one branch are `null` in solutions
-> from the other.
+`{ A } UNION { B }` returns the solutions of `A` followed by the
+solutions of `B`. A variable that only one branch binds is `null` in
+rows produced by the other branch.
 
-## What it does
-
-A SPARQL `UNION` joins the solutions of two patterns into one
-output stream. Each branch is evaluated independently; the
-combined result preserves variables from both, with `null` where
-a variable wasn't bound on the branch that produced a given row.
-
-## Why you'd use it
-
-- **Ontologists** — express "either of these shapes match" without
-  writing two queries. Vital for traversing alternative property
-  names or class subdivisions in heterogeneous data.
-- **Data scientists** — combine views over different sub-graphs
-  in one SPARQL call.
+Examples use the [sample data](/v0.6/query/#sample-data).
 
 ## Example
 
 ```sql
-SELECT * FROM pgrdf.sparql(
-  'PREFIX foaf: <http://xmlns.com/foaf/0.1/>
-   SELECT ?s ?n ?m
-     WHERE { { ?s foaf:name ?n }
-             UNION
-             { ?s foaf:mbox ?m } }');
+SELECT * FROM pgrdf.sparql($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  SELECT ?p ?name ?mbox
+  WHERE { { ?p foaf:name ?name }
+          UNION
+          { ?p foaf:mbox ?mbox } }
+$$);
+--  {"p": "http://example.org/alice", "mbox": null, "name": "Alice"}
+--  {"p": "http://example.org/bob", "mbox": null, "name": "Bob"}
+--  {"p": "http://example.org/carol", "mbox": null, "name": "Carol"}
+--  {"p": "http://example.org/alice", "mbox": "mailto:alice@example.org", "name": null}
+--  {"p": "http://example.org/carol", "mbox": "mailto:carol@example.org", "name": null}
 ```
 
-Rows from the first branch carry `?n` but `?m = null`; rows from
-the second branch carry `?m` but `?n = null`. The shared `?s` is
-populated by whichever branch produced the solution.
+Rows from the first branch carry `?name`, rows from the second carry
+`?mbox`. `?p` appears in both branches, so every row has it.
 
-## Tests
+## Either of two properties
 
-- [`tests/w3c-sparql/03-union-disjoint/`](https://github.com/styk-tv/pgRDF/blob/main/tests/w3c-sparql/03-union-disjoint/)
-  — W3C §18.2.4 conformance.
-- [`tests/regression/sql/37-sparql-union.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/37-sparql-union.sql)
+Bind the same variable in both branches to read "this property or
+that one" into one column:
+
+```sql
+SELECT * FROM pgrdf.sparql($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  PREFIX ex:   <http://example.org/>
+  SELECT ?who ?contact
+  WHERE { { ?who foaf:mbox ?contact }
+          UNION
+          { ?who ex:phone ?contact } }
+  ORDER BY ?who
+$$);
+--  {"who": "http://example.org/alice", "contact": "mailto:alice@example.org"}
+--  {"who": "http://example.org/carol", "contact": "mailto:carol@example.org"}
+```
+
+(Nobody in the sample data has an `ex:phone`, so only mailboxes come
+back.)
+
+## Combining with other features
+
+- [Aggregates](/v0.6/query/aggregates) and `GROUP BY` work over a
+  `UNION`.
+- Each branch can be scoped to a graph:
+  `{ GRAPH <g1> { … } } UNION { GRAPH <g2> { … } }` — see
+  [GRAPH](/v0.6/query/graph-clause#union-across-two-graphs).
+- A `UNION` inside `OPTIONAL` or inside `MINUS` is refused with an
+  error. See [OPTIONAL](/v0.6/query/optional#union-inside-optional)
+  for a workaround.

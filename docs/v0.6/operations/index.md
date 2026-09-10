@@ -1,54 +1,48 @@
+---
+title: Operations
+description: Running pgRDF — install, supported platforms, errors and diagnostics, instance counters, caches, and composing SPARQL with ordinary SQL.
+---
+
 # <span class="material-symbols-outlined">build</span>Operations
 
-The operator-facing surface: observability, cache control,
-SQL composition, multi-PG support, install.
-
-These aren't a fifth pillar — they're the seams that let the
-four pillars compose cleanly inside Postgres.
+pgRDF runs inside PostgreSQL 18, so you operate it with the tools you
+already use for PostgreSQL: roles and grants, backups, `EXPLAIN`,
+`pg_stat_statements`. This section covers what is specific to pgRDF.
 
 ## In this section
 
 <div class="icon-bullets">
 
-- <span class="material-symbols-outlined">query_stats</span> [**`pgrdf.stats()` observability**](/v0.6/operations/stats) — JSONB health snapshot.
-- <span class="material-symbols-outlined">layers_clear</span> [**Cache control**](/v0.6/operations/cache-control) — explicit invalidation for the dictionary cache.
-- <span class="material-symbols-outlined">bolt</span> [**Prepared-plan cache**](/v0.6/operations/plan-cache) — SPARQL→SQL plan reuse per backend.
-- <span class="material-symbols-outlined">hub</span> [**Compose with regular SQL**](/v0.6/operations/sql-composition) — `pgrdf.sparql` as a set-returning function.
-- <span class="material-symbols-outlined">settings</span> [**Multi-version Postgres support**](/v0.6/operations/multi-pg).
-- <span class="material-symbols-outlined">build</span> [**Drop-in install**](/v0.6/operations/install).
+- <span class="material-symbols-outlined">build</span> [**Install**](/v0.6/operations/install): Docker in two minutes, your own image, an existing server, the signed OCI bundle.
+- <span class="material-symbols-outlined">settings</span> [**Supported platforms**](/v0.6/operations/multi-pg): PostgreSQL 18 on Linux x86-64 and arm64 with glibc 2.39 or newer.
+- <span class="material-symbols-outlined">fact_check</span> [**Errors and diagnostics**](/v0.6/operations/errors): SQLSTATE codes, completeness checks, settings, version and capability checks.
+- <span class="material-symbols-outlined">query_stats</span> [**Counters and health**](/v0.6/operations/stats): `pgrdf.stats()` for dashboards, `last_call_stats()` for a single query.
+- <span class="material-symbols-outlined">layers_clear</span> [**Cache control**](/v0.6/operations/cache-control): the two caches, and the one time you need to reset one.
+- <span class="material-symbols-outlined">bolt</span> [**Plan cache**](/v0.6/operations/plan-cache): how repeated SPARQL queries skip translation.
+- <span class="material-symbols-outlined">hub</span> [**Composing with SQL**](/v0.6/operations/sql-composition): join, materialise and wrap SPARQL results in views.
 
 </div>
 
-## <span class="material-symbols-outlined icon-blue">auto_stories</span>Training {#training}
+## Checklist for a new server
 
-A two-pass learning order for operators stewarding a pgRDF
-deployment:
+1. PostgreSQL 18 on a [supported platform](/v0.6/operations/multi-pg).
+2. `shared_preload_libraries = 'pgrdf'` in `postgresql.conf`, then a
+   **restart**.
+3. `CREATE EXTENSION pgrdf;` as a superuser, then
+   [grant an application role](/v0.6/operations/install#using-pgrdf-from-an-application-role).
+4. Confirm what is running:
 
-### First pass — get it installed and observable
+```sql
+SELECT pgrdf.version(), pgrdf.build_id(),
+       (SELECT extversion FROM pg_extension WHERE extname = 'pgrdf') AS extversion,
+       pgrdf.stats() -> 'shmem_ready' AS shmem_ready;
+```
 
-<div class="icon-bullets">
+```
+ version | build_id | extversion | shmem_ready
+---------+----------+------------+-------------
+ 0.6.34  | v0.6.34  | 0.6.34     | true
+```
 
-- <span class="material-symbols-outlined">build</span> **[Drop-in install](/v0.6/operations/install)** — three artefacts bind-mounted onto a stock `postgres:17` image, plus the one required `shared_preload_libraries` line. The five-minute path.
-- <span class="material-symbols-outlined">settings</span> **[Multi-version Postgres support](/v0.6/operations/multi-pg)** — PostgreSQL 17 is the supported head during the stabilization window; the pg14/15/16 matrix is temporarily paused.
-- <span class="material-symbols-outlined">query_stats</span> **[`pgrdf.stats()` observability](/v0.6/operations/stats)** — the JSONB key contract you scrape into Prometheus.
-
-</div>
-
-### Second pass — tune and compose
-
-<div class="icon-bullets">
-
-- <span class="material-symbols-outlined">bolt</span> **[Prepared-plan cache](/v0.6/operations/plan-cache)** — how SPARQL→SQL plans get reused per backend; how to size it.
-- <span class="material-symbols-outlined">layers_clear</span> **[Cache control](/v0.6/operations/cache-control)** — explicit invalidation primitives for the dictionary and plan caches.
-- <span class="material-symbols-outlined">hub</span> **[Compose with regular SQL](/v0.6/operations/sql-composition)** — how to wire `pgrdf.sparql` into views, ORMs, BI tools, and `INSERT INTO ... SELECT` pipelines.
-
-</div>
-
-### Learn more
-
-<div class="icon-bullets">
-
-- <span class="material-symbols-outlined">school</span> [`SPEC.pgRDF.INSTALL.v0.2.md`](https://github.com/styk-tv/pgRDF/blob/main/specs/SPEC.pgRDF.INSTALL.v0.2.md) — the canonical install spec (per-PG tarball layout, K8s init-container variant).
-- <span class="material-symbols-outlined">school</span> Postgres operational guides — `pg_stat_statements`, `pg_stat_activity`, `EXPLAIN` — the standard tooling you'll combine with `pgrdf.stats()`.
-
-</div>
+The three version values should agree. `shmem_ready` is `true` when the
+preload is in effect. Then take the [ten-minute tour](/v0.6/tour).

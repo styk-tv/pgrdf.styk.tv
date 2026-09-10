@@ -1,51 +1,69 @@
-# HAVING — post-aggregate FILTER
+# HAVING — filter groups
 
-> `HAVING` filters after grouping. Two equivalent shapes both
-> work: referring to the alias, and inline aggregate.
+`HAVING` filters after [grouping](/v0.6/query/aggregates): it keeps or
+drops whole groups, where `FILTER` keeps or drops individual
+solutions. You can refer to an aggregate by its alias or write the
+aggregate again inside `HAVING`.
 
-## What it does
+Examples use the [sample data](/v0.6/query/#sample-data).
 
-A `HAVING` clause filters the post-aggregation result set — the
-SQL equivalent of `HAVING` rather than `WHERE`. pgRDF accepts
-both forms:
+## By alias
 
-1. **Alias-referenced** — `HAVING(?friends > 1)` where `?friends`
-   was projected via `AS`.
-2. **Inline aggregate** — `HAVING(SUM(?v) > 10)` where the
-   aggregate is re-stated in the filter expression.
-
-## Why you'd use it
-
-- **Data scientists** — "predicates with more than N usages,"
-  "properties whose value-sum exceeds a threshold," answerable
-  in a single query.
-
-## Example — alias-referenced
+People who know more than one person:
 
 ```sql
-SELECT * FROM pgrdf.sparql(
-  'PREFIX foaf: <http://xmlns.com/foaf/0.1/>
-   SELECT ?s (COUNT(?o) AS ?friends)
-     WHERE { ?s foaf:knows ?o }
-   GROUP BY ?s
-   HAVING(?friends > 1)');
+SELECT * FROM pgrdf.sparql($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  SELECT ?p (COUNT(?f) AS ?friends)
+  WHERE { ?p foaf:knows ?f }
+  GROUP BY ?p
+  HAVING(?friends > 1)
+$$);
+--  {"p": "http://example.org/alice", "friends": "2"}
 ```
 
-## Example — inline aggregate
+## With the aggregate inline
+
+People whose friends' ages add up to more than 50:
 
 ```sql
-SELECT * FROM pgrdf.sparql(
-  'PREFIX ex: <http://example.com/>
-   SELECT ?s
-     WHERE { ?s ex:cost ?c }
-   GROUP BY ?s
-   HAVING(SUM(?c) > 1000)');
+SELECT * FROM pgrdf.sparql($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  PREFIX ex:   <http://example.org/>
+  SELECT ?p
+  WHERE { ?p foaf:knows ?f . ?f ex:age ?a }
+  GROUP BY ?p
+  HAVING(SUM(?a) > 50)
+$$);
+--  {"p": "http://example.org/alice"}
 ```
 
-## Tests
+The aggregate does not have to be in the `SELECT` list:
 
-- [`tests/w3c-sparql/08-aggregates-having/`](https://github.com/styk-tv/pgRDF/blob/main/tests/w3c-sparql/08-aggregates-having/)
-  — alias-referenced.
-- [`tests/w3c-sparql/22-having-inline-aggregate/`](https://github.com/styk-tv/pgRDF/blob/main/tests/w3c-sparql/22-having-inline-aggregate/)
-  — inline aggregate.
-- [`tests/regression/sql/40-sparql-having.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/40-sparql-having.sql)
+```sql
+SELECT * FROM pgrdf.sparql($$
+  SELECT ?s (COUNT(*) AS ?n)
+  WHERE { ?s ?p ?o }
+  GROUP BY ?s
+  HAVING(COUNT(*) >= 5)
+$$);
+--  {"n": "6", "s": "http://example.org/alice"}
+```
+
+## Averages
+
+```sql
+SELECT * FROM pgrdf.sparql($$
+  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+  PREFIX ex:   <http://example.org/>
+  SELECT ?p (AVG(?age) AS ?avgFriendAge)
+  WHERE { ?p foaf:knows ?f . ?f ex:age ?age }
+  GROUP BY ?p
+  HAVING(AVG(?age) > 30)
+$$);
+--  {"p": "http://example.org/alice", "avgFriendAge": "35.0000000000000000"}
+```
+
+`HAVING` accepts the same operators and functions as
+[FILTER](/v0.6/query/filter#supported-operators-and-functions); an
+expression outside that list is refused with `0A000`.

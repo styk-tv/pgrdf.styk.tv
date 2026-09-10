@@ -1,118 +1,117 @@
 ---
 title: Bulk ingest — the loader family
-description: pgRDF's ingest paths, from the prepared batched INSERT through the parallel bulk loader and streaming windows to the native staged pipeline that loads the full 8.2-billion-triple graph.
+description: pgRDF's ingest paths (the standard parser, the parallel bulk path, the streaming loader and the native staged loader) and how to choose between them.
 ---
 
 # Bulk ingest
 
-> pgRDF ships a family of ingest paths, each tuned for a different
-> scale — from ontology-sized loads where parse cost dominates, up to
-> the full source graph that does not fit in RAM.
+> pgRDF has several ingest paths, each suited to a different size of
+> load: from an ontology in a string up to a source graph far larger
+> than memory.
 
 ## The loader family
 
-Pick the path that matches the size of the load:
-
 | Path | When to use | What it does |
 |---|---|---|
-| **`parse_turtle` / `load_turtle`** (default) | Ontologies, fixtures, anything up to ~100 k triples | Prepared batched `INSERT` + the shared-memory dictionary cache. Parse cost dominates, not insert cost. |
-| **`load_turtle(…, bulk_load => TRUE)`** | A fresh load of a single large N-Triples file that fits in RAM | Parallel parse + in-memory dictionary + deferred indexes — a 2.3–3.5× fast path on a fresh load. |
-| **`load_turtle_streaming`** | A graph larger than RAM | Reads the file in bounded windows; peak memory is one window plus the dictionary, regardless of file size. |
-| **`load_turtle_staged_run`** | The largest loads — billions of triples | A native, multi-backend, commit-per-phase pipeline (STAGE → DICT → RESOLVE → INDEX), resumable on failure. Loads the full 8.2 B graph. |
+| **`parse_turtle` / `load_turtle`** (standard) | Most loads: ontologies, fixtures, application data, any later load into a populated database | Parses in your session, resolves terms through the [shared term cache](/v0.6/storage/shmem-cache), inserts in batches. Any format; works inside a transaction. |
+| **`load_turtle(…, bulk_load => true)`** | A first, large N-Triples load into an empty database, where the file fits in memory | Parses in parallel, builds the dictionary in memory, rebuilds indexes after the load. |
+| **`load_turtle_streaming`** | A first N-Triples load of a file larger than memory | Reads the file in fixed-size windows; memory stays at one window plus the dictionary. |
+| **`load_turtle_staged_run`** | The largest loads, into billions of triples | A multi-worker pipeline that commits after each phase. Loaded the full 8.2-billion-triple Wikidata graph. |
 
-### Default path — prepared batched `INSERT`
+The three fast paths share two rules:
 
-Both `pgrdf.load_turtle` and `pgrdf.parse_turtle` buffer parsed quads
-into batches and flush each batch through a **prepared statement**
-bound once per call. Combined with the
-[shared-memory dictionary cache](/v0.6/storage/shmem-cache), this
-removes the per-triple SQL roundtrip cost that dominates naïve
-row-by-row ingest. This is the shipped ingest contract exercised by
-the full test bar.
+- **N-Triples only.** They read one triple per line. Malformed lines are
+  skipped rather than stopping the load (the bulk and streaming paths
+  count them in `parse_skipped`). On Turtle with prefixes, that means
+  every line is skipped and **nothing loads, with no error**. Use the
+  standard path for Turtle.
+- **An empty database.** They are built for the first load. The bulk
+  and streaming paths fall back to the standard parser when terms are
+  already loaded (the report's `path` then reads `combined`); the staged
+  loader declines and reports `"fallback": true`.
 
-### Parallel bulk loader — `bulk_load => TRUE`
+On a preloaded server, `load_turtle` hands N-Triples files to the
+staged loader by itself; see
+[Load Turtle from disk](/v0.6/storage/load-turtle).
 
-A fresh-load fast path that takes ingest off the single backend core.
-On an empty dictionary it parses the line-oriented N-Triples across all
-cores, de-duplicates and assigns dictionary ids in memory, and bulk-inserts —
-eliminating the per-term anti-join that dominated serial ingest. Above
-`pgrdf.bulk_defer_index_min` (default `100000`) it also drops the
-hexastore + dictionary indexes before the load and rebuilds them in
-parallel afterward. On a populated dictionary the call transparently
-falls back to the standard path, so it is always correct. Measured at
-2.3–3.5× over serial ingest at LUBM-250 / LUBM-500.
+### Standard path
 
-### Streaming / windowed loader — `load_turtle_streaming`
+`parse_turtle` and `load_turtle` parse the input, look each term up
+(first in the shared cache, then in the dictionary table), and insert
+the triples in batches through a prepared statement. It is the only
+path that reads full Turtle, and the one to use for every load after
+the first.
+
+### Parallel bulk path — `bulk_load => true`
+
+On an empty database, parses the N-Triples file across all cores,
+assigns dictionary ids in memory and bulk-inserts. For loads above
+`pgrdf.bulk_defer_index_min` triples (default `100000`) it also drops
+the indexes first and rebuilds them once at the end (`defer_index` in
+the report).
+
+### Streaming loader — `load_turtle_streaming`
 
 ```
 pgrdf.load_turtle_streaming(path TEXT, graph_id BIGINT,
   window_triples INT DEFAULT 20000000,
   id_reserve_block INT DEFAULT 1000000,
-  base_iri TEXT DEFAULT NULL) → BIGINT
+  base_iri TEXT DEFAULT NULL) → JSONB
 ```
 
-Reads the file one `window_triples`-sized window at a time — parse,
-intern, flush — and **never holds the whole file in RAM**. Peak memory
-is one window plus the dictionary, regardless of total file size. The
-dictionary is a persistent in-Rust map carried across windows, so term
-resolution is a hashmap lookup, never a per-term SQL anti-join.
-Indexes are dropped once before the first window and rebuilt once after
-the last. Malformed lines are skipped and counted (`parse_skipped`)
-rather than aborting the load.
+Reads the file one `window_triples`-sized window at a time (parse,
+resolve terms, write) and never holds the whole file in memory. Peak
+memory is one window plus the dictionary, regardless of file size.
+Indexes are rebuilt once after the last window. Returns the same report
+as the [verbose loaders](/v0.6/storage/verbose-stats), with `path`
+`streaming` and a `windows` count.
 
 ### Native staged loader — `load_turtle_staged_run`
 
 For the largest loads, the
-**[native staged bulk loader](/v0.6/storage/staged-loader)** drives a
-multi-backend, **commit-per-phase** pipeline over a background-worker
-pool — parse → `UNLOGGED` staging → parallel hash-aggregate dedup →
-parallel resolve → concurrent index. Because each phase commits, a
-failure leaves a resume point instead of rolling back the whole load.
-It loads the **full 8.2-billion-triple Wikidata `truthy` graph**
-(8,199,708,346 triples, 1,801,847,593 distinct terms) into one
-PostgreSQL instance, and self-tunes down to ordinary hardware.
-Requires `shared_preload_libraries = pgrdf`.
+**[native staged bulk loader](/v0.6/storage/staged-loader)** runs a
+pool of background workers through four phases (STAGE → DICT → RESOLVE
+→ INDEX), each committed before the next. It loaded the full Wikidata
+"truthy" graph (8,199,708,346 triples, 1,801,847,593 distinct terms)
+into one PostgreSQL instance. It needs pgRDF in
+`shared_preload_libraries` and can't run inside a transaction block.
 
 ## Why you'd use it
 
-- **Project managers** — capacity planning is straightforward: small
-  loads are parse-bound; large loads have a self-tuning path that works
-  out-of-the-box. There is one ingest surface, not a separate ETL
-  system.
-- **Data scientists** — ad-hoc loads from notebooks finish in seconds
-  for ontology-scale data; a billion-row dump loads through the same
-  family of UDFs.
-- **Ontologists** — refresh a vocabulary in a CI pipeline without
-  multi-minute ingest stalls.
+- **Project managers** — one ingest surface from small to very large;
+  no separate ETL system.
+- **Data scientists** — small loads from a notebook are one call; a
+  dump of billions of triples loads through the same family of
+  functions.
+- **Ontologists** — refresh a vocabulary in a CI pipeline with one SQL
+  statement.
 
-## Example — see the batching
+## Example — check which path ran
+
+With the five-line `/tmp/people.nt` from the
+[staged loader example](/v0.6/storage/staged-loader#example), in a
+fresh database (timings removed from the output):
 
 ```sql
--- Load a Turtle file; the verbose variant reveals the batching.
-SELECT pgrdf.load_turtle_verbose('/fixtures/large.ttl', 9);
+SELECT pgrdf.add_graph('http://example.org/people');
+
+SELECT pgrdf.load_turtle_verbose('/tmp/people.nt',
+                                 pgrdf.graph_id('http://example.org/people'),
+                                 bulk_load => true)
+       - ARRAY['parse_ms','dict_ms','insert_ms','resolve_ms','index_ms','elapsed_ms'];
+--  {"path": "parallel_bulk", "triples": 5, "windows": 0, "dict_terms": 0, "defer_index": false,
+--   "quad_batches": 1, "dict_db_calls": 0, "parse_skipped": 0, "dict_cache_hits": 0,
+--   "shmem_cache_hits": 0}
 ```
 
-```json
-{
-  "triples":         48217,
-  "dict_cache_hits": 192845,
-  "dict_db_calls":   3104,
-  "quad_batches":    19,
-  "elapsed_ms":      812.4
-}
-```
-
-## Tests
-
-- [`tests/regression/sql/25-bulk-ingest.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/25-bulk-ingest.sql)
-  — correctness of batched inserts.
-- [`tests/regression/sql/52-bulk-ingest-perf.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/52-bulk-ingest-perf.sql)
-  — verifies the prepared-statement plan reuse and batch accounting in
-  the verbose report.
+`path` names the loader that ran, `triples` how many went in, and
+`parse_skipped` how many lines were skipped. `triples: 0` with a
+non-zero `parse_skipped` means the file wasn't N-Triples.
 
 ## See also
 
 - [Native staged bulk loader](/v0.6/storage/staged-loader) — the
   billion-scale path.
-- [Verbose ingest statistics](/v0.6/storage/verbose-stats).
-- [Shared-memory dictionary cache](/v0.6/storage/shmem-cache).
+- [Verbose ingest statistics](/v0.6/storage/verbose-stats) — every key
+  in the report.
+- [Shared-memory term cache](/v0.6/storage/shmem-cache).

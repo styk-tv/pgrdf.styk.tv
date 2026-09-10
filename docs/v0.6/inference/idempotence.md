@@ -1,95 +1,102 @@
 ---
-title: Idempotence + operator safety
-description: pgrdf.materialize is idempotent — re-run as often as you like; prior is_inferred = TRUE rows are dropped first, the base graph is untouched. Safe for cron and ingest-tail triggers.
+title: Idempotence and scheduling
+description: pgrdf.materialize can be re-run as often as you like. Each run replaces the previous inferred triples and never touches asserted ones, so it is safe for scheduled jobs and post-load steps.
 ---
 
-# Idempotence + operator safety
+# Idempotence and scheduling
 
-> `pgrdf.materialize(g)` is idempotent. Re-run as often as you like;
-> the prior `is_inferred = TRUE` rows are dropped first. The base
-> graph is untouched.
+> `pgrdf.materialize(g)` can be re-run as often as you like. Each run
+> replaces the previous inferred triples. Asserted triples are never
+> touched.
 
-## The contract
+## What you can rely on
 
-| Property | Guaranteed by |
+| Behaviour | What you see |
 |---|---|
-| Re-running yields the **same shape** of return JSONB | Algorithm is deterministic on the base graph |
-| Re-running does **not** duplicate inferred rows | Prior `is_inferred = TRUE` rows are deleted before re-emit |
-| Base rows are **never** touched | Only rows with `is_inferred = TRUE` are removed |
-| Empty graph → `base_triples = 0`, non-negative inferred count | Locked by regression test |
-| Inferred count is always `≥ 0` | Locked by regression test |
-| A new `materialize` call after editing the base graph reflects the new base | Reasoner reads `is_inferred = FALSE` rows only as input |
-| `previous_inferred_dropped` on a back-to-back call equals the prior `inferred_triples_written` | Drop-then-rederive sequencing |
-
-## Why this matters to operators
-
-Operators can wire materialization into:
-
-- **A nightly cron** — the call is safe to re-run; drift between the
-  inferred and base sets is eliminated each run.
-- **A trigger on bulk-ingest completion** — call `materialize` at the
-  tail of an ingest batch, no special "first run vs. subsequent"
-  branching needed.
-- **An on-demand SQL function** — re-materialize during development
-  without polluting the inferred set.
-
-Because the closure write-back refreshes planner statistics
-automatically, queries against the enlarged graph stay fast after each
-run — no manual `ANALYZE` between materialize and query.
-
-::: tip Size the graph, not just the schedule
-`materialize` is single-threaded ([#1](https://github.com/styk-tv/pgRDF/issues/1)),
-so the cron job runs on a **right-sized** graph — the one your hardware
-can close in your batch window — not the billion-scale graph. See
-[Scale of reasoning](/v0.6/inference/scale).
-:::
+| Re-running doesn't duplicate inferred triples | `previous_inferred_dropped` equals the previous run's `inferred_triples_written`, and the `inferred` count in `graph_inventory()` stays the same. |
+| Asserted triples are never changed | `asserted` in `graph_inventory()` and the `export_graph` output are identical before and after. |
+| A run after an edit reflects the edited graph | The reasoner reads the current asserted triples each time. |
+| The call is transactional | Inside `BEGIN … ROLLBACK`, the rollback undoes the new inferred triples along with everything else. |
+| An empty graph is fine | `base_triples` is `0`. With `'owl-rl'`, `inferred_triples_written` is `4`: the OWL axiomatic triples about `owl:Thing` and `owl:Nothing`. |
+| A locked graph refuses | SQLSTATE `55P03`, so a scheduled job fails loudly rather than skipping silently. |
 
 ## Worked example
 
 ```sql
-SELECT pgrdf.materialize(100);
---  → {"base_triples": 3, "inferred_triples_written": 11, "previous_inferred_dropped": 0, ...}
+SELECT pgrdf.materialize(pgrdf.graph_id('urn:example:people'));
+-- {..., "base_triples": 3, "inferred_triples_written": 10, "previous_inferred_dropped": 0}
 
-SELECT pgrdf.materialize(100);
---  → {"base_triples": 3, "inferred_triples_written": 11, "previous_inferred_dropped": 11, ...}
--- Same result. No row duplication; the prior inferred set was dropped first.
+SELECT pgrdf.materialize(pgrdf.graph_id('urn:example:people'));
+-- {..., "base_triples": 3, "inferred_triples_written": 10, "previous_inferred_dropped": 10}
+-- Same result. The previous inferred set was replaced, not added to.
 
--- Now edit the base graph.
+-- Edit the asserted triples.
 SELECT pgrdf.parse_turtle('
 @prefix ex: <http://example.com/> .
-@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
-ex:bob rdf:type ex:Engineer .
-', 100);
+ex:bob a ex:Engineer .
+', pgrdf.graph_id('urn:example:people'));
 
-SELECT pgrdf.materialize(100);
---  → {"base_triples": 4, "inferred_triples_written": 14, ...}
--- Base is now 4; inferred count grew accordingly.
+SELECT pgrdf.materialize(pgrdf.graph_id('urn:example:people'));
+-- {..., "base_triples": 4, "inferred_triples_written": 13, "previous_inferred_dropped": 10}
 ```
 
-## Empty-graph safety
+## Scheduling it
+
+Because there is no "first run" versus "later run" to distinguish, you
+can call `materialize`:
+
+- **on a schedule**, for example nightly from `pg_cron` or an external
+  job runner;
+- **at the end of a load**, as the last statement of the loading
+  transaction or script;
+- **by hand during development**, as often as you like.
+
+Planner statistics are refreshed after each run (`auto_analyzed` in the
+result), so you don't need a separate `ANALYZE`.
+
+To refresh only the graphs that need it, drive the job from
+[`graph_inventory()`](/v0.6/inference/#is-the-materialization-current).
+Here `urn:example:people` had new triples loaded since its last run
+(`stale`), and `urn:example:people-copy` was filled by `copy_graph`
+(`unknown`):
 
 ```sql
-SELECT pgrdf.add_graph(999);
--- No data loaded.
-SELECT pgrdf.materialize(999);
---  → {"base_triples": 0, "inferred_triples_written": 0, ...}
--- Safe; no error.
+SELECT iri, pgrdf.materialize(graph_id)->>'inferred_triples_written' AS written
+  FROM pgrdf.graph_inventory()
+ WHERE materialization IN ('stale', 'unknown') AND NOT locked;
+--            iri           | written
+-- -------------------------+---------
+--  urn:example:people      | 16
+--  urn:example:people-copy | 13
 ```
 
-## Removing inferred state without re-deriving
+Both graphs then read `current`.
 
-```sql
-DELETE FROM pgrdf._pgrdf_quads
- WHERE graph_id = $1 AND is_inferred = TRUE;
-```
+Graphs that have never been materialized read `never` and are left
+alone by this query. Add them explicitly if you want them reasoned over.
+Remember the freshness limit: an edit that leaves the asserted count
+unchanged still reads `current`.
 
-Fast under partition-pruning. The base graph is preserved. The next
-`materialize` call re-derives.
+::: tip Size the graph, not just the schedule
+Reasoning is single-threaded per graph, so a scheduled job should run
+on a graph your hardware can close within the batch window. See
+[Scale of reasoning](/v0.6/inference/scale).
+:::
 
-## Tests
+## Removing inferred triples
 
-- [`tests/regression/sql/62-materialize-empty.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/62-materialize-empty.sql)
-  — empty-graph contract + double-call idempotence + non-negative
-  inferred count.
-- [`tests/regression/sql/60-materialize-owl-rl.sql`](https://github.com/styk-tv/pgRDF/blob/main/tests/regression/sql/60-materialize-owl-rl.sql)
-  — OWL 2 RL correctness over a non-trivial subclass chain.
+There is no separate call to delete only the inferred triples. In
+practice you rarely need one:
+
+- to bring inferred triples up to date, run `materialize` again. It
+  replaces them;
+- to work with the asserted triples alone, use `export_graph`, which
+  never includes inferred triples;
+- to drop a graph together with its inferred triples, use
+  `drop_graph(g)`. The default `cascade => true` covers them.
+
+Don't delete rows from pgRDF's internal tables (`pgrdf._pgrdf_*`).
+They aren't a supported interface, and editing them directly bypasses
+the freshness tracking that `graph_inventory()` reports.
+
+[**Next: Reasoning profiles →**](/v0.6/inference/profile-selector)
