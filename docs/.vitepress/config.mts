@@ -251,6 +251,10 @@ export default withMermaid(defineConfig({
           items: [
             { text: 'The door an agent comes through', link: '/console/mcp' },
             { text: 'Twenty-two tools',                link: '/console/mcp-tools' },
+            { text: 'The eight that change nothing',   link: '/console/mcp-reads' },
+            { text: 'What changes state',              link: '/console/mcp-writes' },
+            { text: 'When the write is a parameter',   link: '/console/mcp-conditional' },
+            { text: 'Two kinds of no',                 link: '/console/mcp-refusals' },
             { text: 'The MCP panel',                   link: '/console/mcp-agents' },
           ],
         },
