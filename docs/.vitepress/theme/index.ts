@@ -22,6 +22,7 @@ import WatchItNotSay    from './components/WatchItNotSay.vue'
 import WatchItTarget    from './components/WatchItTarget.vue'
 import WatchItMiss      from './components/WatchItMiss.vue'
 import WatchItMatch     from './components/WatchItMatch.vue'
+import WatchItTell      from './components/WatchItTell.vue'
 
 export default {
   extends: DefaultTheme,
@@ -53,5 +54,6 @@ export default {
     app.component('WatchItTarget', WatchItTarget)
     app.component('WatchItMiss', WatchItMiss)
     app.component('WatchItMatch', WatchItMatch)
+    app.component('WatchItTell', WatchItTell)
   },
 }
