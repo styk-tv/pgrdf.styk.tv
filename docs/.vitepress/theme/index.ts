@@ -15,6 +15,7 @@ import DigestProof      from './components/DigestProof.vue'
 import WatchItRead      from './components/WatchItRead.vue'
 import WatchItCarve     from './components/WatchItCarve.vue'
 import WatchItJudge     from './components/WatchItJudge.vue'
+import WatchItNotSay    from './components/WatchItNotSay.vue'
 
 export default {
   extends: DefaultTheme,
@@ -35,5 +36,6 @@ export default {
     app.component('WatchItRead', WatchItRead)
     app.component('WatchItCarve', WatchItCarve)
     app.component('WatchItJudge', WatchItJudge)
+    app.component('WatchItNotSay', WatchItNotSay)
   },
 }

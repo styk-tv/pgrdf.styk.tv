@@ -45,7 +45,7 @@ outline: [2, 2]
 <ul class="cards">
 <li class="card"><a href="/mechanics/what-reasoning-added"><span class="card-k">What did the reasoner do?</span><span class="card-t">Facts you did not write</span><span class="card-n">three profiles</span></a></li>
 <li class="card"><a href="/mechanics/domain-and-range"><span class="card-k">Is this where types are checked?</span><span class="card-t">Domain and range do not check anything</span><span class="card-n">two switches</span></a></li>
-<li class="card"><a href="/mechanics/absence-is-not-denial"><span class="card-k">Does silence mean no?</span><span class="card-t">Absence is not denial</span><span class="card-n">the open world</span></a></li>
+<li class="card"><a href="/mechanics/absence-is-not-denial"><span class="card-k">Does silence mean no?</span><span class="card-t">Absence is not denial</span><span class="card-n">one triple changes the answer</span></a></li>
 </ul>
 
 ## Failure as a signal {#failure}

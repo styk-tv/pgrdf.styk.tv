@@ -92,7 +92,7 @@ defineExpose({ at, cur })
 
     <div v-if="source.length" class="sf-pane sf-src">
       <p class="sf-h">{{ sourceTitle }}</p>
-      <pre><code><span v-for="(l,i) in source" :key="i" :class="['ln', { hi: (cur.hi || []).includes(i) }]"><i>{{ String(i+1).padStart(2,' ') }}</i>{{ l }}
+      <pre><code><span v-for="(l,i) in source" :key="i" :class="['ln', { hi: (cur.hi || []).includes(i), fut: (cur.fut || []).includes(i) }]"><i>{{ String(i+1).padStart(2,' ') }}</i>{{ l }}
 </span></code></pre>
     </div>
 
@@ -158,6 +158,8 @@ defineExpose({ at, cur })
 .sf-src .ln{display:block;color:var(--pg-dim);transition:color .4s,background .4s;border-radius:3px}
 .sf-src .ln i{display:inline-block;width:22px;color:var(--pg-rule2);font-style:normal;user-select:none}
 .sf-src .ln.hi{color:var(--pg-fg);background:var(--pg-wash)}
+/* a line the file does not hold yet */
+.sf-src .ln.fut{opacity:.3}
 
 .sf-stage svg{display:block;width:100%;height:auto}
 .sf-stage :slotted(text){font-family:var(--vp-font-family-mono);text-anchor:middle}

@@ -15,6 +15,26 @@ Every database you have used before answers that question the other way. A row w
 
 RDF does not. An RDF graph is a set of things known to be true, and the absence of a statement is **the absence of information**, not the presence of a negative.
 
+## The query that looks like a denial {#not-exists}
+
+SPARQL will happily let you write what looks like *who has no email*, and the
+rows it hands back look like an answer. Watch what one extra triple does to it.
+
+<WatchItNotSay />
+
+`FILTER NOT EXISTS` is the trap, because it reads like negation and behaves
+like a report on the current document. The two queries in that figure are not
+mirror images:
+
+| Asking | Grows or shrinks as data arrives | What a row means |
+|---|---|---|
+| `?who foaf:mbox ?m` | only **grows** | this person has an address |
+| `FILTER NOT EXISTS { ?who foaf:mbox ?m }` | can **shrink** | we have not been told about this person |
+
+A result that can be withdrawn by an addition is not an entailment. It is a
+snapshot — which is genuinely useful, as long as what you print beside it is
+*not yet recorded* rather than *does not have one*.
+
 ## What follows from that {#follows}
 
 A reasoner cannot conclude *alice has no email*, so it cannot conclude anything that depends on her having none. Ask a reasoner to find people with no email and it has nothing to work with — not because the query is hard, but because the question is not answerable from the data.
