@@ -33,7 +33,7 @@ Everything on these pages is built and verified against console **v0.5.0** runni
 
 **Let agents in** — Turn MCP on and off, and see which agents connect and what they call.
 
-<p class="trail">[The MCP panel](/console/agents#mcp-panel)</p>
+<p class="trail">[The MCP panel](/console/mcp-agents#mcp-panel)</p>
 
 **Write SPARQL, read the SQL** — The workbench: editor, generated SQL, triples browser, lifecycle actions.
 
@@ -48,7 +48,7 @@ Everything on these pages is built and verified against console **v0.5.0** runni
 <li class="card"><a href="/console/ask"><span class="card-k">How do I query it?</span><span class="card-t">Ask</span><span class="card-n">4 parts</span></a></li>
 <li class="card"><a href="/console/shapes"><span class="card-k">Does my data meet its rules?</span><span class="card-t">Shapes</span><span class="card-n">3 parts</span></a></li>
 <li class="card"><a href="/console/compare"><span class="card-k">What differs between two graphs?</span><span class="card-t">Compare</span><span class="card-n">1 part</span></a></li>
-<li class="card"><a href="/console/agents"><span class="card-k">Who uses my database through MCP?</span><span class="card-t">Agents</span><span class="card-n">1 part</span></a></li>
+<li class="card"><a href="/console/mcp-agents"><span class="card-k">Who uses my database through MCP?</span><span class="card-t">Agents</span><span class="card-n">1 part</span></a></li>
 <li class="card"><a href="/console/getting-around"><span class="card-k">How do I move, and keep my place?</span><span class="card-t">Getting around</span><span class="card-n">4 parts</span></a></li>
 <li class="card"><a href="/console/workbench"><span class="card-k">Where do I write SPARQL and read the SQL?</span><span class="card-t">The workbench</span><span class="card-n">2 parts</span></a></li>
 <li class="card"><a href="/console/running"><span class="card-k">What is it connected to?</span><span class="card-t">Running it</span><span class="card-n">1 part</span></a></li>

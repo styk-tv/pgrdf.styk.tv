@@ -26,4 +26,4 @@ Comparison is a **ground set difference**, plus blank-node components matched by
 
 ---
 
-<p class="pager">[← Shapes](/console/shapes) · [All of the console](/console/) · [Agents →](/console/agents)</p>
+<p class="pager">[← Shapes](/console/shapes) · [All of the console](/console/) · [Agents →](/console/mcp-agents)</p>

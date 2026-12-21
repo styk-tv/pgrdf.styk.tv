@@ -151,7 +151,7 @@ export default withMermaid(defineConfig({
             { text: 'Ask',                 link: '/console/ask' },
             { text: 'Shapes',              link: '/console/shapes' },
             { text: 'Compare',             link: '/console/compare' },
-            { text: 'Agents',              link: '/console/agents' },
+            { text: 'Agents',              link: '/console/mcp-agents' },
             { text: 'Getting around',      link: '/console/getting-around' },
             { text: 'The workbench',       link: '/console/workbench' },
             { text: 'Running it',          link: '/console/running' },

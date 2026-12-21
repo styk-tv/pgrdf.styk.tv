@@ -6,3 +6,8 @@ playwright-report
 .DS_Store
 *.log
 _design/
+
+# ~/.config/git/ignore carries AGENTS.md; on a case-insensitive
+# filesystem that silently swallows docs/console/agents.md. The page is
+# renamed, and this keeps any future collision visible rather than quiet.
+!docs/console/*.md

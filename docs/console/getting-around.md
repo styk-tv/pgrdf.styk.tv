@@ -44,4 +44,4 @@ On a narrow screen one panel at a time slides over the stage, the card becomes a
 
 ---
 
-<p class="pager">[← Agents](/console/agents) · [All of the console](/console/) · [The workbench →](/console/workbench)</p>
+<p class="pager">[← Agents](/console/mcp-agents) · [All of the console](/console/) · [The workbench →](/console/workbench)</p>
