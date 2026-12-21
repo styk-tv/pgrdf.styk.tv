@@ -86,7 +86,9 @@ It is one collapsed line, and it is the difference between a tool that shows you
 
 The panel is excellent and it is also the densest thing in the interface. Six group headings, counts on each, two-line entries, a toggle pair, a select and a button, all in a column perhaps 260 pixels wide, all in monospace.
 
-Everything on it earns its place. That does not mean a newcomer can read it, and nothing in the panel helps them triage — there is no visual weighting to say *start here*. The information is complete and flat, and completeness without hierarchy is its own kind of inaccessible.
+Everything on it earns its place. That does not mean a newcomer can read it, and nothing in the panel helps them triage: header counts, then where they apply, then verdicts, then the constraint layers, every row at the same visual level and no *start here*.
+
+This is the console's [one consistent weakness](/review/the-method-is-on-screen#weight), and it is narrower than it looks — the console ranks **by order** all over the place, and almost never **by weight**. Within a panel, completeness without hierarchy is its own kind of inaccessible.
 
 ---
 

@@ -79,15 +79,31 @@ That is a good instinct generally: when an orientation is arbitrary and users wi
 
 ## Where I would push back {#pushback}
 
-The method note is excellent content in a mediocre position. It sits at the bottom of the panel, in the same weight and the same colour as the field labels above it, so it reads as a footnote when it is the most load-bearing sentence on screen.
+The method note is excellent content in a mediocre position. It is rendered as dim secondary text, above the buttons, so it reads as a footnote when it is the most load-bearing sentence on screen.
 
 Nothing marks it as the engine's words either. A reader has no way to tell that this sentence comes from a different source than the labels around it, and therefore no way to know it is the authoritative account rather than the interface's summary of one.
 
-Someone scanning this panel for the answer — `960 triples in common` — has no visual reason to read down to the clause that tells them the answer's resolution. The information is present and the hierarchy does not reflect how much it matters.
+Someone scanning this panel for the answer — `960 triples in common` — has no visual reason to read down to the clause that tells them the answer's resolution.
 
-This is the same criticism as the shapes panel's, and it is the console's one consistent weakness: **it is excellent at including the right things and indifferent about ranking them.** Everything is on screen, almost nothing is weighted, and the reader is left to work out what deserves attention from content alone.
+<p class="behind"><span class="behind-k">checked with the console's authors</span> Nobody decided this should be a footnote. <code>dim</code> was simply the default for secondary text, and the note inherited it.</p>
 
-For an expert that is fine, and arguably preferable. For anyone else it means the most important sentence in a panel can be the one they are least likely to read.
+That is worth separating from a design choice, because it points at the console's one consistent weakness — which is narrower than I first wrote it, and more interesting.
+
+## It ranks by order, not by weight {#weight}
+
+My first draft said the console was indifferent about ranking. That is wrong, and its authors showed me why.
+
+**It ranks constantly, by order.** Recorded verdicts sort failing first, then newest — the comment on that sort reads *what a reader came for*. Lists, top classes and a namespace's graphs run biggest first, and say *the N biggest* when they cut. The diff summary puts the largest change first. On the stage, selecting something lights its neighbours and quiets everything else, and at far zoom the labels thin out while keeping the selection and what is next to it.
+
+That is a great deal of ranking, and it is the kind that survives a reader skimming from the top.
+
+**What it does not do is rank by weight.** Inside a panel every row looks the same. The shapes panel has no *start here* — header counts, then where they apply, then verdicts, then constraint layers, all at one visual level. This method note is dim text among dim text.
+
+<p class="lede">Order tells you what to read first in a list. Weight tells you what matters inside a block. The console has the first almost everywhere and the second almost nowhere.</p>
+
+And one nuance worth stating, because it would be easy to mistake for a trade-off somebody made: the quiet, low-contrast look **was** asked for — calm, nothing shouting. Ranking by weight was not sacrificed to get it. The two simply never met.
+
+It is a gap rather than a choice, which is the more fixable of the two.
 
 ---
 

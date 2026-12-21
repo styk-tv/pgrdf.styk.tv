@@ -44,6 +44,8 @@ Against that, it is **dense**, **heavily monospaced**, and carries [six findings
 
 Those costs fall hardest on exactly the person the honesty is meant to protect: someone who does not yet know what they are looking at.
 
+One consistent weakness runs under all of it, and it is narrower than my first draft claimed: the console [ranks by order, not by weight](/review/the-method-is-on-screen#weight). Across a list it sorts what you came for to the top; inside a panel every row sits at one visual level, including the sentence that matters most.
+
 It is a tool that respects an expert. [Whether it is kind to a beginner](/review/where-it-asks-a-lot) is a separate question, and the answer is mixed.
 
 ---
