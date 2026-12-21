@@ -1,0 +1,4 @@
+<http://example.org/worksOn> <http://www.w3.org/2000/01/rdf-schema#domain> <http://xmlns.com/foaf/0.1/Person> .
+<http://example.org/worksOn> <http://www.w3.org/2000/01/rdf-schema#range> <http://example.org/Project> .
+<http://example.org/alice> <http://example.org/worksOn> <http://example.org/apollo> .
+<http://example.org/apollo> <http://example.org/worksOn> <http://example.org/zenith> .

@@ -7,7 +7,6 @@ import NavTagline from './components/NavTagline.vue'
 import VacuousPass      from './components/VacuousPass.vue'
 import MaterializerDiff from './components/MaterializerDiff.vue'
 import TypedRefusal     from './components/TypedRefusal.vue'
-import DomainRange      from './components/DomainRange.vue'
 import RunHere          from './components/RunHere.vue'
 import TheLoop          from './components/TheLoop.vue'
 import ErrorTriage      from './components/ErrorTriage.vue'
@@ -23,6 +22,7 @@ import WatchItTarget    from './components/WatchItTarget.vue'
 import WatchItMiss      from './components/WatchItMiss.vue'
 import WatchItMatch     from './components/WatchItMatch.vue'
 import WatchItTell      from './components/WatchItTell.vue'
+import WatchItConclude  from './components/WatchItConclude.vue'
 
 export default {
   extends: DefaultTheme,
@@ -39,7 +39,6 @@ export default {
     app.component('VacuousPass', VacuousPass)
     app.component('MaterializerDiff', MaterializerDiff)
     app.component('TypedRefusal', TypedRefusal)
-    app.component('DomainRange', DomainRange)
     app.component('RunHere', RunHere)
     app.component('TheLoop', TheLoop)
     app.component('ErrorTriage', ErrorTriage)
@@ -55,5 +54,6 @@ export default {
     app.component('WatchItMiss', WatchItMiss)
     app.component('WatchItMatch', WatchItMatch)
     app.component('WatchItTell', WatchItTell)
+    app.component('WatchItConclude', WatchItConclude)
   },
 }
