@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" role="img" aria-label="pgRDF">
+  <!-- One triple, drawn: a subject, what it is, and what it points at.
+       Three nodes and two edges read at 20px; the old mark carried the
+       word RDF at a size where it was a smudge. -->
+  <path d="M8.6 20.4 L15.2 10.6" stroke="#8a7f72" stroke-width="2" stroke-linecap="round"/>
+  <path d="M11.3 23 L22.6 23"    stroke="#8a7f72" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="16.4" cy="8.6" r="4.6" fill="#5b3aa6"/>
+  <circle cx="7.4"  cy="23"  r="4.6" fill="#b85c00"/>
+  <circle cx="25.4" cy="23"  r="4.6" fill="#1f6f7a"/>
+</svg>

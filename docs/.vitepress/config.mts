@@ -23,7 +23,7 @@ export default withMermaid(defineConfig({
   head: [
     // Favicon & app icon
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }],
-    ['link', { rel: 'mask-icon', href: '/logo.svg', color: '#336791' }],
+    ['link', { rel: 'mask-icon', href: '/logo.svg', color: '#b85c00' }],
     ['link', { rel: 'apple-touch-icon', href: '/logo.svg' }],
 
     // Material Symbols (Outlined) — subsetted to only the icons we
@@ -34,7 +34,7 @@ export default withMermaid(defineConfig({
     ['link', { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,300,0..1,-25..0&icon_names=account_tree,auto_stories,bolt,build,check_circle,code,content_copy,delete_forever,description,fact_check,graphic_eq,groups,hub,info,layers_clear,mic,pause,play_arrow,play_circle,psychology,query_stats,rocket_launch,schedule,school,search,settings,skip_next,skip_previous,storage,swap_horiz,verified&display=swap' }],
 
     // Theme (canonical is per page — see transformPageData)
-    ['meta', { name: 'theme-color', content: '#336791' }],
+    ['meta', { name: 'theme-color', content: '#b85c00' }],
     ['meta', { name: 'author', content: 'Peter Styk' }],
 
     // Open Graph
@@ -118,8 +118,12 @@ export default withMermaid(defineConfig({
   },
 
   themeConfig: {
-    logo: '/logo.svg',
-    siteTitle: 'pgRDF',
+    // A mark per theme: the glyph is one triple — a subject, what it is,
+    // and what it points at — and it has to read at 20px in the header.
+    logo: { light: '/mark.light.svg', dark: '/mark.dark.svg', alt: '' },
+    // siteTitle is rendered with v-html, so the wordmark can be two-tone the
+    // way both sister sites set theirs.
+    siteTitle: '<span class="wm"><b>pg</b>RDF</span>',
 
     // Three entries. The logo is home; everything else is reached from a
     // section index, the way fastwsp.com is built.
@@ -260,7 +264,10 @@ export default withMermaid(defineConfig({
           ],
         },
       ],
-      '/': [
+      // Scoped to '/v0.6/', not '/'. A '/' key is a prefix match, so it also
+      // claimed the landing page and handed it both rails. The reference tree
+      // is the deep end of the site; it should not be the first thing seen.
+      '/v0.6/': [
         {
           text: 'Getting started',
           items: [

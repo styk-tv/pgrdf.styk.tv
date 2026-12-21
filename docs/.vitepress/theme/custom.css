@@ -278,3 +278,96 @@ html.dark .shot .dark-only{display:block}
 /* ── home: routing, not scrolling ── */
 .go{font-size:15px;margin:14px 0 0}
 .go a{font-weight:600}
+
+/* ── the landing page ──────────────────────────────────────────────────────
+   The first page is a page, not the first chapter of the reference manual.
+   No sidebar (the '/v0.6/' sidebar key no longer reaches the root) and no
+   outline rail (aside:false in its frontmatter), so the whole width is the
+   page's own. Same skeleton as the sister sites: a meta line, one very large
+   two-tone heading, a rule, a lede, a row of claims that each link to their
+   own proof, a row of acts, and a status line for the engine this page can
+   load. Everything below that is ordinary prose with a live figure in it. */
+.pg-landing .VPDoc{padding-top:26px}
+/* The prose measure goes. VitePress clamps a no-sidebar page to a 784px
+   column with `.VPDoc:not(.has-sidebar) .content[data-v-…]` — four classes
+   worth of specificity, because the scoped-style attribute counts as one.
+   `.Layout.pg-landing …` is five, so these win without !important.
+   The container stays at its own 1104px: that is already the measure both
+   sister sites use at this viewport, ~165px of gutter either side. */
+.Layout.pg-landing .VPDoc:not(.has-sidebar) .content{max-width:none}
+.Layout.pg-landing .VPDoc .content-container{max-width:none}
+
+/* the facts line above the title — version, language, surfaces, licence */
+.pg-landing .lp-meta{font-size:14.5px;color:var(--pg-dim);margin:0 0 14px;letter-spacing:.005em}
+
+/* the title. Big, tight, and one phrase in the accent. */
+.pg-landing .vp-doc h1{
+  font-size:clamp(2.4rem,5.6vw,4.1rem);line-height:1.02;letter-spacing:-.025em;
+  font-weight:700;margin:0;max-width:17ch;
+}
+.pg-landing .vp-doc h1 .hl{color:var(--pg-accent)}
+.pg-landing .lp-rule{border:0;border-top:1px solid var(--pg-rule);margin:30px 0 26px;max-width:62rem}
+
+/* the lede carries the whole argument in one paragraph */
+.pg-landing .vp-doc .lp-lede{
+  font-size:clamp(1.18rem,1.9vw,1.55rem);line-height:1.45;color:var(--pg-fg);
+  font-weight:450;margin:0 0 32px;max-width:30em;letter-spacing:-.008em;
+}
+
+/* four claims, each one ending in a link to the thing that proves it.
+   A left rule, not a box — the claim is text, not a product tile. */
+.pg-landing .lp-claims{
+  display:grid;gap:26px;margin:0 0 30px;
+  grid-template-columns:repeat(auto-fit,minmax(215px,1fr));
+}
+.pg-landing .lp-claim{border-left:2px solid var(--pg-accent);padding:1px 0 2px 15px}
+.pg-landing .lp-claim p{margin:0;font-size:14.5px;line-height:1.52;color:var(--pg-body)}
+.pg-landing .lp-claim-h{font-weight:650;color:var(--pg-fg);margin:0 0 7px!important}
+.pg-landing .lp-claim code{font-size:.88em}
+
+/* acts: one filled, the rest outlined */
+.pg-landing .lp-acts{display:flex;flex-wrap:wrap;gap:11px;margin:0 0 16px}
+.pg-landing .lp-btn{
+  display:inline-block;padding:11px 19px;border-radius:9px;
+  border:1px solid var(--pg-rule2);background:var(--pg-card);
+  font-weight:650;font-size:15px;color:var(--pg-fg);text-decoration:none;
+  transition:border-color .15s,transform .15s,background .15s;
+}
+.pg-landing .lp-btn:hover{border-color:var(--pg-accent);transform:translateY(-1px)}
+.pg-landing .lp-btn.is-primary{
+  background:var(--pg-accent);border-color:var(--pg-accent);color:var(--pg-on-accent);
+}
+.pg-landing .lp-btn.is-primary:hover{background:var(--pg-accent2);border-color:var(--pg-accent2)}
+
+/* what this page will load, and when */
+.pg-landing .lp-status{display:flex;align-items:center;gap:9px;
+  font-size:13.5px;color:var(--pg-label);margin:0 0 6px}
+.pg-landing .lp-dot{width:8px;height:8px;border-radius:50%;
+  background:var(--pg-shipped);flex:none}
+
+/* the sections under the fold keep a readable measure, and the figures
+   get the full width the landing page has. */
+.pg-landing .vp-doc h2{
+  margin-top:62px;padding-top:26px;font-size:1.78rem;letter-spacing:-.018em;
+}
+.pg-landing .vp-doc h2+p,
+.pg-landing .vp-doc h2~p,
+.pg-landing .vp-doc h2~ul,
+.pg-landing .vp-doc h2~table{max-width:62rem}
+.pg-landing .vp-doc .sf,
+.pg-landing .vp-doc div[class*='language-']{max-width:72rem}
+
+/* narrow: the claims stack, the title stops fighting for the line */
+@media (max-width:640px){
+  .pg-landing .vp-doc h1{max-width:none}
+  .pg-landing .lp-lede{max-width:none}
+  .pg-landing .lp-btn{flex:1 1 auto;text-align:center}
+}
+
+/* ── the wordmark ──────────────────────────────────────────────────────────
+   Two-tone, like both sister sites: the stem in ink, the format in accent,
+   so the header names the thing before any page does. */
+.VPNavBarTitle .wm{letter-spacing:-.01em;font-size:17.5px}
+.VPNavBarTitle .wm b{font-weight:750;color:var(--pg-fg)}
+.VPNavBarTitle .wm{font-weight:750;color:var(--pg-accent)}
+.VPNavBarTitle .title .logo{height:23px;width:23px;margin-right:7px}

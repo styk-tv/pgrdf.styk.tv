@@ -1,5 +1,8 @@
+import { h } from 'vue'
 import DefaultTheme from 'vitepress/theme'
 import './custom.css'
+
+import NavTagline from './components/NavTagline.vue'
 
 import VacuousPass      from './components/VacuousPass.vue'
 import MaterializerDiff from './components/MaterializerDiff.vue'
@@ -21,6 +24,13 @@ import WatchItMiss      from './components/WatchItMiss.vue'
 
 export default {
   extends: DefaultTheme,
+
+  // The header carries the wordmark's second line, the way both sister sites
+  // do. A slot, not a CSS ::after, so it is in the DOM and can be inspected.
+  Layout: () => h(DefaultTheme.Layout, null, {
+    'nav-bar-title-after': () => h(NavTagline),
+  }),
+
   enhanceApp({ app }) {
     // The mechanics. Each one is a flat SVG you can operate; none of them
     // is a picture of a process, they run the process.
