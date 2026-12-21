@@ -10,6 +10,7 @@ import TheLoop          from './components/TheLoop.vue'
 import ErrorTriage      from './components/ErrorTriage.vue'
 import ClosureRounds    from './components/ClosureRounds.vue'
 import SparqlToSql      from './components/SparqlToSql.vue'
+import TwoTables        from './components/TwoTables.vue'
 
 export default {
   extends: DefaultTheme,
@@ -25,5 +26,6 @@ export default {
     app.component('ErrorTriage', ErrorTriage)
     app.component('ClosureRounds', ClosureRounds)
     app.component('SparqlToSql', SparqlToSql)
+    app.component('TwoTables', TwoTables)
   },
 }

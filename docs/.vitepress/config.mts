@@ -126,7 +126,14 @@ export default withMermaid(defineConfig({
     nav: [
       { text: 'Mechanics',   link: '/mechanics/', activeMatch: '^/mechanics/' },
       { text: 'The console', link: '/console/', activeMatch: '^/console/' },
-      { text: 'Reference',   link: '/v0.6/tour', activeMatch: '^/v0\\.6/' },
+      {
+        text: 'Reference',
+        activeMatch: '^/(lld|v0\\.6)/',
+        items: [
+          { text: 'How it is built',   link: '/lld/' },
+          { text: 'The tour',          link: '/v0.6/tour' },
+        ],
+      },
       {
         text: 'Releases',
         items: [
@@ -181,7 +188,21 @@ export default withMermaid(defineConfig({
           ],
         },
       ],
-      '/console/': [
+      '/lld/': [
+      {
+        text: 'How it is built',
+        items: [
+          { text: 'Read this first',            link: '/lld/' },
+          { text: 'Two tables, and that is it', link: '/lld/two-tables' },
+          { text: 'The dictionary',             link: '/lld/the-dictionary' },
+          { text: 'Three caches deep',          link: '/lld/three-caches' },
+          { text: 'A graph is a partition',     link: '/lld/partitions-are-graphs' },
+          { text: 'One boolean apart',          link: '/lld/one-boolean-apart' },
+          { text: 'Four phases, four backends', link: '/lld/the-staged-loader' },
+        ],
+      },
+    ],
+    '/console/': [
         {
           text: 'The console',
           items: [
