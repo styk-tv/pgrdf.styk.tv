@@ -18,10 +18,9 @@ outline: [2, 2]
 
 It does three things: it throws the switch that turns `/mcp` on and off while
 the console is running, it hands you the URL and a ready-made registration
-line, and it lists who has called. The head states which way the switch is
-set rather than repeating a count that is already below it — [a finding this
-site raised and the console
-fixed](/review/where-it-asks-a-lot#agents).
+line, and it lists who has called.
+
+<p class="behind"><span class="behind-k">this picture predates two fixes</span> Its top bar reads <code>TRIPLES 65M</code> and its panel head shows <i>1 seen</i>, <code>AGENTS · 1</code> and <i>0 agents active</i> — one quantity under two labels. Both were <a href="/review/where-it-asks-a-lot">findings this site raised</a>, and both are fixed: <a href="#card">the later picture below</a> shows the same bar reading <code>ASSERTED 65M · INFERRED 220K</code> and the head carrying two numbers with their scopes. Read the pair as a before and an after, not as one panel behaving differently — <a href="/review/where-it-asks-a-lot#folding">which is the mistake this review made once already</a>.</p>
 
 <p class="behind"><span class="behind-k">pgRDF behind it</span> <a href="/console/by-capability#mcp">pgRDF's tools over MCP</a> — <code>MCP: pgrdf_status, pgrdf_graphs, pgrdf_query, pgrdf_shapes, pgrdf_explain …</code></p>
 
@@ -76,6 +75,11 @@ who was let in, the client name says what software is holding the connection.
 
 ## What a card holds {#card}
 
+<figure class="shot">
+  <a href="/console/6-2-agent-card.light.jpg" class="light-only" title="Full size"><img src="/console/6-2-agent-card.light.webp" alt="An agent's card, open beside the stage" width="960" height="542" loading="lazy" decoding="async"></a>
+  <a href="/console/6-2-agent-card.dark.jpg" class="dark-only" title="Full size"><img src="/console/6-2-agent-card.dark.webp" alt="An agent's card, open beside the stage" width="960" height="542" loading="lazy" decoding="async"></a>
+</figure>
+
 For each agent:
 
 - **name and version**, and the line above saying what that rests on
@@ -99,6 +103,18 @@ an agentic workload it is ordinary.
 
 *In flight* is the only live number on the card. It is how you tell a stuck
 call from a finished one.
+
+The card above is a real one. It reports **102 requests, 0 in flight, 5
+refused, 0 cancelled, 0 faults** — which reads, correctly, as a client that is
+working and has been told no five times. A single "errors: 5" would have left
+you unable to tell that from five things being broken.
+
+Two labels in that picture were put there by [findings this site
+raised](/review/where-it-asks-a-lot). The bar along the top now says
+`ASSERTED 65M · INFERRED 220K` rather than calling the asserted count
+*triples*. And the panel head carries two numbers under two scopes — *1 agent
+active in the last 5 minutes*, and *seen since the console started · 1* —
+instead of one quantity printed twice a few centimetres apart.
 
 ## Registering a client {#register}
 

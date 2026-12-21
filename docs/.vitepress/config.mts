@@ -271,6 +271,7 @@ export default withMermaid(defineConfig({
             { text: 'When the write is a parameter',   link: '/console/mcp-conditional' },
             { text: 'Two kinds of no',                 link: '/console/mcp-refusals' },
             { text: 'The MCP panel',                   link: '/console/mcp-agents' },
+            { text: 'One list, two doors',             link: '/console/one-list-two-doors' },
           ],
         },
       ],

@@ -69,7 +69,7 @@ Every screen resolves to something the engine already does. [**By pgRDF capabili
 
 ## For agents {#agents}
 
-The console is not the only way in. The same binary serves an MCP endpoint, and an agent calling it goes down the same call path the interface does — [**the door an agent comes through**](/console/mcp) covers the transport and who is allowed in, [**twenty-two tools**](/console/mcp-tools) covers what can be asked for — then one page each for [the eight that change nothing](/console/mcp-reads), [the ten that do](/console/mcp-writes), [the four that are neither](/console/mcp-conditional), and [the two kinds of refusal](/console/mcp-refusals) every call can come back with.
+The console is not the only way in. The same binary serves an MCP endpoint, and an agent calling it goes down the same call path the interface does — [**the door an agent comes through**](/console/mcp) covers the transport and who is allowed in, [**twenty-two tools**](/console/mcp-tools) covers what can be asked for — [**one list, two doors**](/console/one-list-two-doors) shows both callers in a single call list, then one page each for [the eight that change nothing](/console/mcp-reads), [the ten that do](/console/mcp-writes), [the four that are neither](/console/mcp-conditional), and [the two kinds of refusal](/console/mcp-refusals) every call can come back with.
 
 ## And one that argues with it {#review}
 
