@@ -31,6 +31,7 @@ outline: [2, 2]
 
 <ul class="cards">
 <li class="card"><a href="/mechanics/watch-it-reason"><span class="card-k">What does reasoning do?</span><span class="card-t">Watch it reason</span><span class="card-n">ten triples, checked live</span></a></li>
+<li class="card"><a href="/mechanics/watch-it-judge"><span class="card-k">What does validation hand back?</span><span class="card-t">A report is a list of reasons</span><span class="card-n">three people, two wrong</span></a></li>
 <li class="card"><a href="/mechanics/empty-pass"><span class="card-k">Why did it pass?</span><span class="card-t">The pass that means nothing</span><span class="card-n">two switches</span></a></li>
 <li class="card"><a href="/mechanics/validate-after-reasoning"><span class="card-k">Why is the order not taste?</span><span class="card-t">Validate after you reason</span><span class="card-n">the division of labour</span></a></li>
 <li class="card"><a href="/mechanics/strict-mode"><span class="card-k">Does anything catch this?</span><span class="card-t">The engine refuses to answer meaninglessly</span><span class="card-n">what it does and does not catch</span></a></li>

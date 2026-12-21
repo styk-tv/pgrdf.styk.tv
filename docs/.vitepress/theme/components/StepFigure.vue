@@ -43,8 +43,12 @@ async function verify () {
   try {
     await call({ type:'load', name: step.file, url: `/graphs/${step.file}` })
     const r = await call({ type:'query', name: step.file, sparql: props.prefixes + step.q, limit: 50 })
-    const got = (r.answer.rows || []).map(row => step.expect.vars.map(v => val(row[v])))
     if (step !== cur.value) return                        // the figure moved on
+    if (step.expect.ask !== undefined) {                  // ASK answers a boolean
+      live.value = { ok: r.answer.boolean === step.expect.ask, ms: r.ms }
+      return
+    }
+    const got = (r.answer.rows || []).map(row => step.expect.vars.map(v => val(row[v])))
     live.value = { ok: same(got, step.expect.rows), ms: r.ms, rows: got }
   } catch (e) { live.value = { err: e.message } }
 }
@@ -101,7 +105,11 @@ defineExpose({ at, cur })
       <p v-else class="sf-ck wait">asking again, here…</p>
       <pre class="sf-q"><code>{{ cur.q }}</code></pre>
       <p class="sf-file">over <code>{{ cur.file }}</code></p>
-      <table class="sf-a">
+      <p v-if="cur.expect.ask !== undefined" class="sf-bool">
+        <span class="sf-bk">{{ String(cur.expect.ask) }}</span>
+        <span class="sf-bn">one boolean, for the whole graph</span>
+      </p>
+      <table v-else class="sf-a">
         <thead><tr><th v-for="v in cur.expect.vars" :key="v">{{ v }}</th></tr></thead>
         <tbody>
           <tr v-for="(row,i) in cur.expect.rows" :key="i"><td v-for="(c,j) in row" :key="j">{{ short(c) }}</td></tr>
@@ -168,6 +176,9 @@ defineExpose({ at, cur })
   border-bottom:1px solid var(--pg-rule2);padding:4px 6px}
 .sf-a td{padding:5px 6px;border-bottom:1px solid var(--pg-rule2);color:var(--pg-body)}
 .sf-a .none{color:var(--pg-dim);font-style:italic}
+.sf-bool{margin:0;display:flex;align-items:baseline;gap:10px}
+.sf-bk{font:700 20px var(--vp-font-family-mono);color:var(--pg-err)}
+.sf-bn{font-size:11.5px;color:var(--pg-dim)}
 
 .sf-bar{display:flex;gap:8px;align-items:center;padding:10px 16px;background:var(--pg-bg);
   border-top:1px solid var(--pg-rule2)}

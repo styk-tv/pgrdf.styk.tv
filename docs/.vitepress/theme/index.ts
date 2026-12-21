@@ -14,6 +14,7 @@ import TwoTables        from './components/TwoTables.vue'
 import DigestProof      from './components/DigestProof.vue'
 import WatchItRead      from './components/WatchItRead.vue'
 import WatchItCarve     from './components/WatchItCarve.vue'
+import WatchItJudge     from './components/WatchItJudge.vue'
 
 export default {
   extends: DefaultTheme,
@@ -33,5 +34,6 @@ export default {
     app.component('DigestProof', DigestProof)
     app.component('WatchItRead', WatchItRead)
     app.component('WatchItCarve', WatchItCarve)
+    app.component('WatchItJudge', WatchItJudge)
   },
 }
