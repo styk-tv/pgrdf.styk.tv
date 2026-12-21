@@ -1,34 +1,64 @@
 ---
 title: "Mechanics"
-description: "How pgRDF actually behaves, as things you can operate rather than diagrams you have to believe."
+description: "How pgRDF behaves, one idea per page, each with something you can operate. Flat, two-dimensional, and checkable."
 order: 0
 outline: [2, 2]
 ---
 
 # Mechanics
 
-<p class="lede">Each of these is one idea, on one page, with one thing you can operate. Nothing here is a picture of a process — every figure runs the process and shows you what changed. They are flat, two-dimensional and deliberately small, because the point is the mechanism, not the scenery.</p>
+<p class="lede">One idea per page, each with one thing you can work. Nothing here is a picture of a process — the figures run the process and show you what changed, and one page lets you query a real graph in your own browser. They are flat and deliberately small, because the point is the mechanism rather than the scenery.</p>
 
-## Start here {#start}
+## Ways to read it {#paths}
+
+**In ten minutes** — the argument, end to end.
+
+<p class="trail"><a href="/mechanics/empty-pass">The pass that means nothing</a> → <a href="/mechanics/what-reasoning-added">Facts you did not write</a> → <a href="/mechanics/typed-refusal">Failure as a routing decision</a></p>
+
+**If you have used OWL before and been burned** — the two misreadings that do it.
+
+<p class="trail"><a href="/mechanics/domain-and-range">Domain and range do not check</a> → <a href="/mechanics/absence-is-not-denial">Absence is not denial</a></p>
+
+**If you are automating against it** — what a machine needs from a failure.
+
+<p class="trail"><a href="/mechanics/typed-refusal">Failure as a routing decision</a> → <a href="/console/mcp-tools#refusals">Which side refused</a> → <a href="/mechanics/nothing-rests-on-nothing">Nothing rests on nothing</a></p>
+
+**Show me, do not tell me.**
+
+<p class="trail"><a href="/mechanics/run-a-query-here">Run a query here</a></p>
+
+## Judging a graph {#judging}
 
 <ul class="cards">
 <li class="card"><a href="/mechanics/empty-pass"><span class="card-k">Why did it pass?</span><span class="card-t">The pass that means nothing</span><span class="card-n">two switches</span></a></li>
-<li class="card"><a href="/mechanics/what-reasoning-added"><span class="card-k">What did the reasoner do?</span><span class="card-t">Facts you did not write</span><span class="card-n">three profiles</span></a></li>
-<li class="card"><a href="/mechanics/typed-refusal"><span class="card-k">What do I do about it?</span><span class="card-t">Failure as a routing decision</span><span class="card-n">six results, four lanes</span></a></li>
+<li class="card"><a href="/mechanics/validate-after-reasoning"><span class="card-k">Why is the order not taste?</span><span class="card-t">Validate after you reason</span><span class="card-n">the division of labour</span></a></li>
+<li class="card"><a href="/mechanics/strict-mode"><span class="card-k">Does anything catch this?</span><span class="card-t">The engine refuses to answer meaninglessly</span><span class="card-n">what it does and does not catch</span></a></li>
+<li class="card"><a href="/mechanics/vacuous-verdict"><span class="card-k">Can a layer above do better?</span><span class="card-t">A verdict for the empty case</span><span class="card-n">and where its count stops</span></a></li>
+<li class="card"><a href="/mechanics/nothing-rests-on-nothing"><span class="card-k">What stops it counting?</span><span class="card-t">Nothing rests on nothing</span><span class="card-n">the next step refuses</span></a></li>
+<li class="card"><a href="/mechanics/shape-targets"><span class="card-k">How does a shape find work?</span><span class="card-t">The four ways a shape finds work</span><span class="card-n">only one needs reasoning</span></a></li>
 </ul>
 
-## Why these three {#why}
-
-They are the three questions that come up in order, every time, and the three places where the usual mental model is wrong.
-
-The first is about **trust**: a green tick is the least informative answer a validator can give, and it is the one most pipelines are wired to watch. The second is about **reach**: reasoning is usually sold as inference and experienced as opacity, so the useful question is not how many facts appeared but which ones, and from what. The third is about **recovery**: a failure that carries its own type is not a complaint, it is an instruction, and instructions can be routed by code.
-
-Taken together they describe a loop in which failure is the signal that moves work forward, rather than the thing you avoid in order to ship.
-
-## What is still coming {#coming}
+## What reasoning is for {#reasoning}
 
 <ul class="cards">
-<li class="card"><span class="card-k">Import, materialize, validate, checkpoint</span><span class="card-t">The loop you actually run <span class="tag roadmap">roadmap</span></span><span class="card-n">being built</span></li>
-<li class="card"><span class="card-k">Where a SPARQL query becomes SQL</span><span class="card-t">The translation <span class="tag roadmap">roadmap</span></span><span class="card-n">being built</span></li>
-<li class="card"><span class="card-k">Real computation in your browser</span><span class="card-t">Run it here <span class="tag roadmap">roadmap</span></span><span class="card-n">being built</span></li>
+<li class="card"><a href="/mechanics/what-reasoning-added"><span class="card-k">What did the reasoner do?</span><span class="card-t">Facts you did not write</span><span class="card-n">three profiles</span></a></li>
+<li class="card"><a href="/mechanics/domain-and-range"><span class="card-k">Is this where types are checked?</span><span class="card-t">Domain and range do not check anything</span><span class="card-n">two switches</span></a></li>
+<li class="card"><a href="/mechanics/absence-is-not-denial"><span class="card-k">Does silence mean no?</span><span class="card-t">Absence is not denial</span><span class="card-n">the open world</span></a></li>
 </ul>
+
+## Failure as a signal {#failure}
+
+<ul class="cards">
+<li class="card"><a href="/mechanics/typed-refusal"><span class="card-k">What do I do about it?</span><span class="card-t">Failure as a routing decision</span><span class="card-n">six results, four lanes</span></a></li>
+<li class="card"><a href="/console/mcp-tools#refusals"><span class="card-k">Who said no?</span><span class="card-t">Policy, or the database</span><span class="card-n">what you dispatch on</span></a></li>
+</ul>
+
+## Check it yourself {#check}
+
+<ul class="cards">
+<li class="card"><a href="/mechanics/run-a-query-here"><span class="card-k">What if the docs could answer?</span><span class="card-t">Run a query here</span><span class="card-n">SPARQL, in your browser</span></a></li>
+</ul>
+
+## Still being written {#coming}
+
+The loop as a running machine · where a SPARQL query becomes SQL · closure as a fixpoint, counted round by round · what a digest proves · designing shapes an agent can recover from. <span class="tag roadmap">roadmap</span>

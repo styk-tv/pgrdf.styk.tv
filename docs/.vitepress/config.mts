@@ -141,12 +141,37 @@ export default withMermaid(defineConfig({
       '/mechanics/': [
         {
           text: 'Mechanics',
+          items: [{ text: 'All the mechanics', link: '/mechanics/' }],
+        },
+        {
+          text: 'Judging a graph',
           items: [
-            { text: 'All the mechanics',          link: '/mechanics/' },
-            { text: 'The pass that means nothing',link: '/mechanics/empty-pass' },
-            { text: 'Facts you did not write',    link: '/mechanics/what-reasoning-added' },
+            { text: 'The pass that means nothing',   link: '/mechanics/empty-pass' },
+            { text: 'Validate after you reason',     link: '/mechanics/validate-after-reasoning' },
+            { text: 'The engine refuses',            link: '/mechanics/strict-mode' },
+            { text: 'A verdict for the empty case',  link: '/mechanics/vacuous-verdict' },
+            { text: 'Nothing rests on nothing',      link: '/mechanics/nothing-rests-on-nothing' },
+            { text: 'How a shape finds work',        link: '/mechanics/shape-targets' },
+          ],
+        },
+        {
+          text: 'What reasoning is for',
+          items: [
+            { text: 'Facts you did not write',       link: '/mechanics/what-reasoning-added' },
+            { text: 'Domain and range do not check', link: '/mechanics/domain-and-range' },
+            { text: 'Absence is not denial',         link: '/mechanics/absence-is-not-denial' },
+          ],
+        },
+        {
+          text: 'Failure as a signal',
+          items: [
             { text: 'Failure as a routing decision', link: '/mechanics/typed-refusal' },
-            { text: 'Run a query here',          link: '/mechanics/run-a-query-here' },
+          ],
+        },
+        {
+          text: 'Check it yourself',
+          items: [
+            { text: 'Run a query here',              link: '/mechanics/run-a-query-here' },
           ],
         },
       ],
