@@ -155,6 +155,7 @@ export default withMermaid(defineConfig({
             { text: 'Getting around',      link: '/console/getting-around' },
             { text: 'The workbench',       link: '/console/workbench' },
             { text: 'Running it',          link: '/console/running' },
+            { text: 'By pgRDF capability', link: '/console/by-capability' },
           ],
         },
       ],

@@ -301,3 +301,14 @@ html.dark .shot .dark-only{display:block}
 .keys kbd,.vp-doc kbd{display:inline-block;font:600 12px var(--vp-font-family-mono);
       border:1px solid var(--pg-rule2);border-bottom-width:2px;border-radius:5px;
       padding:2px 6px;background:var(--pg-card);color:var(--pg-fg);margin:0 2px}
+
+/* ── UI → engine: what sits behind each part of the console ── */
+.behind{font-size:13.5px;line-height:1.6;color:var(--pg-label);margin:10px 0 0;
+  border-left:2px solid var(--pg-t-pred);padding:2px 0 2px 12px}
+.behind-k{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--pg-t-pred);font-weight:650;margin-right:7px}
+.behind code{font-size:.9em}
+.eng{margin:0 0 10px;line-height:2}
+.eng code{font-size:.88em;background:var(--pg-t-pred-bg);color:var(--pg-t-pred);
+  padding:3px 7px;border-radius:5px}
+.shot a{display:block}

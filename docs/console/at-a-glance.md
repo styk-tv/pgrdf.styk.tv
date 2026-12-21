@@ -11,7 +11,10 @@ outline: [2, 2]
 
 ## Two modes, one console {#two-modes}
 
-<p class="shot-pending">Screenshot still being taken. <span class="tag roadmap">picture pending</span></p>
+<figure class="shot">
+  <a href="/console/0-1-two-modes.light.jpg" class="light-only" title="Full size"><img src="/console/0-1-two-modes.light.webp" alt="Two modes, one console" width="960" height="270" loading="lazy" decoding="async"></a>
+  <a href="/console/0-1-two-modes.dark.jpg" class="dark-only" title="Full size"><img src="/console/0-1-two-modes.dark.webp" alt="Two modes, one console" width="960" height="270" loading="lazy" decoding="async"></a>
+</figure>
 
 Graph mode draws the database as a map you move through; text mode is the workbench for writing SPARQL and reading the SQL it becomes. G and X switch between them and keep the graph in focus.
 
@@ -19,4 +22,4 @@ Graph mode draws the database as a map you move through; text mode is the workbe
 
 ---
 
-<p class="pager">[All of the console](/console/) · [The catalog →](/console/catalog)</p>
+<p class="pager"><a href="/console/">All of the console</a> · <a href="/console/catalog">The catalog →</a></p>

@@ -11,7 +11,10 @@ outline: [2, 2]
 
 ## Every key on one card {#help}
 
-<p class="shot-pending">Screenshot still being taken. <span class="tag roadmap">picture pending</span></p>
+<figure class="shot">
+  <a href="/console/7-1-help.light.jpg" class="light-only" title="Full size"><img src="/console/7-1-help.light.webp" alt="Every key on one card" width="960" height="542" loading="lazy" decoding="async"></a>
+  <a href="/console/7-1-help.dark.jpg" class="dark-only" title="Full size"><img src="/console/7-1-help.dark.webp" alt="Every key on one card" width="960" height="542" loading="lazy" decoding="async"></a>
+</figure>
 
 ? shows every key, grouped by what it does, and what each colour and line on the map means.
 
@@ -20,8 +23,8 @@ outline: [2, 2]
 ## The view panel {#view}
 
 <figure class="shot">
-  <img class="light-only" src="/console/7-2-view.light.jpg" alt="The view panel" width="1152" height="650" loading="lazy" decoding="async">
-  <img class="dark-only"  src="/console/7-2-view.dark.jpg"  alt="The view panel" width="1152" height="650" loading="lazy" decoding="async">
+  <a href="/console/7-2-view.light.jpg" class="light-only" title="Full size"><img src="/console/7-2-view.light.webp" alt="The view panel" width="960" height="542" loading="lazy" decoding="async"></a>
+  <a href="/console/7-2-view.dark.jpg" class="dark-only" title="Full size"><img src="/console/7-2-view.dark.webp" alt="The view panel" width="960" height="542" loading="lazy" decoding="async"></a>
 </figure>
 
 Spacing, the camera's motion, what the wheel does, colour tones, which lines are drawn, and an overview map while part of the drawing is out of sight. The stage follows a trackpad: two fingers move, a pinch zooms.
@@ -30,7 +33,10 @@ Spacing, the camera's motion, what the wheel does, colour tones, which lines are
 
 ## Places {#places}
 
-<p class="shot-pending">Screenshot still being taken. <span class="tag roadmap">picture pending</span></p>
+<figure class="shot">
+  <a href="/console/7-3-places.light.jpg" class="light-only" title="Full size"><img src="/console/7-3-places.light.webp" alt="Places" width="960" height="542" loading="lazy" decoding="async"></a>
+  <a href="/console/7-3-places.dark.jpg" class="dark-only" title="Full size"><img src="/console/7-3-places.dark.webp" alt="Places" width="960" height="542" loading="lazy" decoding="async"></a>
+</figure>
 
 b saves where you are (level, selection, view and lens) by name; the places panel lists them and the levels visited in this tab. The address carries the place too, so a link lands in the same spot.
 
@@ -38,10 +44,13 @@ b saves where you are (level, selection, view and lens) by name; the places pane
 
 ## On a phone {#phone}
 
-<p class="shot-pending">Screenshot still being taken. <span class="tag roadmap">picture pending</span></p>
+<figure class="shot">
+  <a href="/console/7-4-phone.light.jpg" class="light-only" title="Full size"><img src="/console/7-4-phone.light.webp" alt="On a phone" width="390" height="650" loading="lazy" decoding="async"></a>
+  <a href="/console/7-4-phone.dark.jpg" class="dark-only" title="Full size"><img src="/console/7-4-phone.dark.webp" alt="On a phone" width="390" height="650" loading="lazy" decoding="async"></a>
+</figure>
 
 On a narrow screen one panel at a time slides over the stage, the card becomes a sheet, and touch moves and pinches the map.
 
 ---
 
-<p class="pager">[← Agents](/console/mcp-agents) · [All of the console](/console/) · [The workbench →](/console/workbench)</p>
+<p class="pager"><a href="/console/mcp-agents">← Agents</a> · <a href="/console/">All of the console</a> · <a href="/console/workbench">The workbench →</a></p>
