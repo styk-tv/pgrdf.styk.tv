@@ -15,6 +15,14 @@ A SHACL shape finds its work through a **target**, and the most common target is
 
 That is not a question about the data. It is a question about the **ontology**, and the ontology's answer is only complete after reasoning has run.
 
+## Watch it refuse {#watch}
+
+Six steps over the same four lines of data — [the ones from domain and range](/mechanics/domain-and-range), where `ex:apollo` ends up both a Project and a Person. Validate first and the door refuses. Reason first and the violation is there to find.
+
+<WatchItOrder />
+
+The middle panel is the point. A shape targeting `ex:Project` selects **nothing** from the file as loaded, because nothing in the file says anything is an `ex:Project` — that follows from a range declaration, and following is what the reasoner does. Validate at that moment and you would get a perfectly honest report about zero nodes.
+
 ## What that means in practice {#practice}
 
 Validate first and you test the graph against the shapes that happened to match. Reason first and you test it against the shapes that **apply**.
@@ -33,9 +41,31 @@ This is why pgRDF's lifecycle has an order at all, and why asking out of turn is
 import → materialize → validate → checkpoint
 ```
 
-Through the console's tools, validating a graph that has not been materialized — or whose materialization the engine reports as stale — is **refused**, and the refusal hands back that order as the cure. You do not get a misleading green tick; you get told to reason first. <span class="tag gated">console v0.5.0 — release pending</span>
+Asking for a verdict on a graph that has only been imported does not return a verdict. It returns a refusal naming the state it needed, the state it found, and the order that fixes it:
+
+```
+validate requires lifecycle state [materialized, validated]
+  but <http://example.org/…> is 'ingested'
+cure — order: import → materialize → validate → checkpoint
+```
+
+This one carries no SQLSTATE, because nothing in the engine went wrong. It is a **policy** refusal: the request was well-formed, the graph was healthy, and the answer was withheld because answering would have been misleading. <span class="tag gated">console v0.5.0 — release pending</span>
 
 <p class="go"><a href="/console/mcp-tools#refusals">Which side refuses, and what it carries →</a></p>
+
+## Measured {#measured}
+
+Four triples in, `rdfs` profile, one shape. Run in that order and then in the wrong one:
+
+| step | state | focus nodes | result |
+|---|---|---|---|
+| after `import` | `ingested` | 0 | `validate` → **refused**, policy, no SQLSTATE |
+| after `materialize` | `materialized` | 2 | 4 inferred, `reason_ms` 0.064 |
+| then `validate` | `validated` | 2 | 1 result — `ex:apollo`, `sh:Violation` |
+
+The violation is `NotConstraintComponent` with `resultPath: null` — the shape says a Project must not be a Person, which is a statement about the node itself, not about any one of its properties. 4.1 ms.
+
+Both halves of the figure above are reproduced in [ontosys](/mechanics/run-a-query-here) against the same two files, and the counts match: 4 triples → 0 focus nodes → no violation; 8 triples → 2 focus nodes → `ex:apollo`.
 
 ---
 
