@@ -189,6 +189,7 @@ export default withMermaid(defineConfig({
             { text: 'The walk that stopped',          link: '/mechanics/the-walk-that-stopped' },
             { text: 'One word, two thousand rows',    link: '/mechanics/one-word-two-thousand-rows' },
             { text: 'Which graph answered?',           link: '/mechanics/which-graph-answered' },
+            { text: 'The list came back shuffled',    link: '/mechanics/the-list-came-back-shuffled' },
             { text: 'Domain and range do not check', link: '/mechanics/domain-and-range' },
             { text: 'Absence is not denial',         link: '/mechanics/absence-is-not-denial' },
           ],
