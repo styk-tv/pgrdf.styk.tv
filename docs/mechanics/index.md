@@ -50,6 +50,7 @@ outline: [2, 2]
 
 <ul class="cards">
 <li class="card"><a href="/mechanics/the-loop"><span class="card-k">What stops a bad graph?</span><span class="card-t">The loop, and where it stops</span><span class="card-n">four runs, three refusals</span></a></li>
+<li class="card"><a href="/mechanics/refusal-or-fault"><span class="card-k">Is this error about me?</span><span class="card-t">A refusal is not a fault</span><span class="card-n">thirteen codes, one branch</span></a></li>
 <li class="card"><a href="/mechanics/typed-refusal"><span class="card-k">What do I do about it?</span><span class="card-t">Failure as a routing decision</span><span class="card-n">six results, four lanes</span></a></li>
 <li class="card"><a href="/console/mcp-tools#refusals"><span class="card-k">Who said no?</span><span class="card-t">Policy, or the database</span><span class="card-n">what you dispatch on</span></a></li>
 </ul>

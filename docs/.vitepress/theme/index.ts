@@ -7,6 +7,7 @@ import TypedRefusal     from './components/TypedRefusal.vue'
 import DomainRange      from './components/DomainRange.vue'
 import RunHere          from './components/RunHere.vue'
 import TheLoop          from './components/TheLoop.vue'
+import ErrorTriage      from './components/ErrorTriage.vue'
 
 export default {
   extends: DefaultTheme,
@@ -19,5 +20,6 @@ export default {
     app.component('DomainRange', DomainRange)
     app.component('RunHere', RunHere)
     app.component('TheLoop', TheLoop)
+    app.component('ErrorTriage', ErrorTriage)
   },
 }
