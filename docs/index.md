@@ -1,142 +1,63 @@
 ---
-title: Introduction
-description: pgRDF — RDF, SPARQL, SHACL and OWL reasoning inside PostgreSQL 18. Load, query, reason over, validate, lock and fingerprint knowledge graphs with SQL functions, from any PostgreSQL client.
+title: Run anything at what it is supposed to mean
+description: pgRDF keeps the meaning — the classes, the rules, the shapes — inside PostgreSQL, beside the data it describes. A Rust extension for RDF, SPARQL, SHACL and OWL 2 RL reasoning.
 ---
 
-# Introduction
+# Run anything at what it is supposed to mean
 
-<div class="glance-grid">
-<div class="glance-text">
+<p class="lede">pgRDF keeps the meaning — the classes, the rules, the shapes — inside PostgreSQL, beside the data it describes. Send a graph at it and two things come back: everything that follows from what you sent, and a typed set of directions to wherever it diverges. Neither one is a pass mark.</p>
 
-::: info At a glance
-**pgRDF** · RDF, SPARQL, SHACL and OWL reasoning inside PostgreSQL ·
-License **MIT** ·
-PostgreSQL **18** ·
-Latest release [**v0.6.34**](https://github.com/styk-tv/pgRDF/releases/tag/v0.6.34) ·
-[Install →](/v0.6/operations/install) ·
-[Ten-minute tour →](/v0.6/tour)
-:::
-
-</div>
-<div class="glance-logo">
-
-[![pgRDF logo](/pgRDF-logo.v0.5.960.png)](/pgRDF-logo.v0.5.png)
-
-</div>
-</div>
-
-**pgRDF** is a PostgreSQL extension, written in Rust, that turns your
-database into a knowledge-graph engine. With it you can:
-
-- load RDF;
-- query and update it with SPARQL 1.1;
-- reason over it with OWL 2 RL or RDFS;
-- validate it with SHACL;
-- lock, fingerprint and export it.
-
-Every operation is a SQL function call, so any PostgreSQL client
-already works with it.
+The usual pitch for an ontology stack is compliance: write OWL, write SHACL, run the checker, collect a tick. It sounds like paperwork because, framed that way, it is. The interesting behaviour is the other half — what the reasoner found that nobody wrote down, and what the validator is telling you to do next.
 
 ```sql
 CREATE EXTENSION pgrdf;
 
-SELECT pgrdf.add_graph('http://example.org/people');
-
 SELECT pgrdf.parse_turtle($$
-  @prefix ex:   <http://example.org/> .
-  @prefix foaf: <http://xmlns.com/foaf/0.1/> .
-  ex:alice foaf:name "Alice" ; foaf:knows ex:bob .
-  ex:bob   foaf:name "Bob" .
+  @prefix ex: <http://example.org/> .  @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+  ex:alice a ex:Engineer .  ex:Engineer rdfs:subClassOf foaf:Person .
 $$, pgrdf.graph_id('http://example.org/people'));
 
-SELECT * FROM pgrdf.sparql($$
-  PREFIX foaf: <http://xmlns.com/foaf/0.1/>
-  SELECT ?who ?friend WHERE { ?a foaf:name ?who ; foaf:knows ?b . ?b foaf:name ?friend }
-$$);
---  {"who": "Alice", "friend": "Bob"}
+SELECT pgrdf.materialize('people', profile => 'owl-rl');   -- what follows
+SELECT pgrdf.validate('people', 'shapes');                 -- where it diverges
 ```
 
-## Try it in two minutes
+Every operation is a SQL function call, so any PostgreSQL client already works with it — psql, your ORM, a notebook, an agent holding a connection string.
 
-With Docker and nothing else, run the extension in a stock
-`postgres:18` container:
+## Three ways in {#ways-in}
 
-```sh
-VER=0.6.34
-ARCH=$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
-curl -fsSL https://github.com/styk-tv/pgRDF/releases/download/v$VER/pgrdf-$VER-pg18-glibc-$ARCH.tar.gz | tar -xz
+<ul class="cards">
+<li class="card"><a href="/mechanics/"><span class="card-k">Show me how it behaves</span><span class="card-t">Mechanics</span><span class="card-n">three figures you can operate</span></a></li>
+<li class="card"><a href="/console/"><span class="card-k">Show me the interface</span><span class="card-t">The console</span><span class="card-n">25 parts, pictured</span></a></li>
+<li class="card"><a href="/v0.6/tour"><span class="card-k">Let me read the manual</span><span class="card-t">Reference</span><span class="card-n">install, tour, every function</span></a></li>
+</ul>
 
-docker create --name pgrdf -e POSTGRES_PASSWORD=pgrdf -p 5432:5432 \
-  postgres:18 -c shared_preload_libraries=pgrdf
-docker cp pgrdf-$VER-pg18-glibc-$ARCH/lib/pgrdf.so       pgrdf:/usr/lib/postgresql/18/lib/
-docker cp pgrdf-$VER-pg18-glibc-$ARCH/share/extension/.  pgrdf:/usr/share/postgresql/18/extension/
-docker start pgrdf
+## Why failure is the useful half {#failure}
 
-until docker exec pgrdf pg_isready -h localhost -U postgres -q; do sleep 1; done
-docker exec -it pgrdf psql -U postgres -c 'CREATE EXTENSION pgrdf'
-docker exec -it pgrdf psql -U postgres
-```
+A conforming graph is silent. Conformance tells you only that nothing you thought to ask about went wrong, and it is the least informative answer the system can give.
 
-Then follow the **[ten-minute tour](/v0.6/tour)**. Other routes (your
-own image, an existing server, Kubernetes, the signed OCI bundle) are
-on the [install](/v0.6/operations/install) page.
+A failing graph speaks, and it speaks in structure rather than prose. Every validation result carries where it happened, which path it took, **what kind of wrong it is**, and the evidence. That third field is a type drawn from a closed set, and each type implies a different next move — so handling failure is a `CASE` over a vocabulary, not a reading exercise.
 
-## What's inside
+That matters more now than it did, because the thing reading the report is increasingly not a person. An agent cannot act on *validation failed*. It can act on a named constraint component at a named path on a named node.
 
-| | What you get | Start here |
-|---|---|---|
-| <span class="material-symbols-outlined">storage</span> **Load** | Turtle, N-Triples, TriG, N-Quads, from SQL strings or server files; parallel loaders for very large N-Triples dumps | [Storage](/v0.6/storage/) |
-| <span class="material-symbols-outlined">search</span> **Query** | SPARQL 1.1 `SELECT` / `ASK` / `CONSTRUCT` / `DESCRIBE`, aggregates, property paths, named graphs, full UPDATE; results are JSONB rows you can join with any table | [Query](/v0.6/query/) |
-| <span class="material-symbols-outlined">psychology</span> **Reason** | OWL 2 RL or RDFS materialization, stored beside your data, with a freshness flag | [Inference](/v0.6/inference/) |
-| <span class="material-symbols-outlined">fact_check</span> **Validate** | W3C SHACL Core (25/25 on the conformance suite) plus SHACL-SPARQL, with the report as JSONB | [Validation](/v0.6/validation/) |
-| <span class="material-symbols-outlined">account_tree</span> **Manage graphs** | Inventory, copy / move / clear / drop, carving by predicate or neighbourhood, write locks, integrity checks | [Graphs](/v0.6/graphs/) |
-| <span class="material-symbols-outlined">verified</span> **Identity and export** | Canonical graph digests (W3C RDFC-1.0), canonical N-Triples export, a manifest anyone can verify offline | [Identity](/v0.6/identity/) |
-| <span class="material-symbols-outlined">settings</span> **Operate** | Standard SQLSTATE error codes, per-query completeness, settings, capability listing, statistics | [Errors and diagnostics](/v0.6/operations/errors) |
+<p class="go"><a href="/mechanics/typed-refusal">See a validation report route itself →</a></p>
 
-## Why inside PostgreSQL
+## What is true today {#true-today}
 
-| | A separate triple store | pgRDF |
-|---|---|---|
-| Where the graph lives | Another server to run | In your PostgreSQL database |
-| Backups, replication, point-in-time recovery | Its own tooling | PostgreSQL's |
-| Users, roles, TLS | Its own | PostgreSQL's |
-| Combining graph and relational data | Export, sync, glue code | One SQL query |
-| Transactions | Separate | Graph changes commit or roll back with the rest of your transaction |
+| | |
+|---|---|
+| RDF, SPARQL 1.1, named graphs, SPARQL Update | <span class="tag shipped">shipped</span> |
+| OWL 2 RL and RDFS materialization, with graph diff | <span class="tag shipped">shipped</span> |
+| SHACL Core — 98 of 98 W3C tests, in all three validation modes, graded on the `sh:conforms` verdict | <span class="tag measured">measured</span> |
+| SHACL-SPARQL — 23 tests vendored; 10 gated, 13 measured against open issues | <span class="tag gated">gated</span> |
+| PostgreSQL 18, built and released by CI with SLSA build provenance | <span class="tag shipped">shipped</span> |
+| Running real computation in your browser, on this site | <span class="tag roadmap">roadmap</span> |
 
-## Who it's for
+Current release **v0.6.44** · MIT · written in Rust with `pgrx`. The project publishes one artifact, an attested `pgrdf-bundle`, which you can verify offline before you install it.
 
-<div class="icon-bullets">
+<p class="go"><a href="/v0.6/operations/install">Install →</a> · <a href="/v0.6/tour">Ten-minute tour →</a> · <a href="https://github.com/styk-tv/pgRDF/blob/main/LATEST.md">Artifacts and digests →</a></p>
 
-- <span class="material-symbols-outlined">code</span> **Application developers**: start with the [tour](/v0.6/tour) and the client guides for [Python](/v0.6/clients/python), [Node.js](/v0.6/clients/typescript), [Go](/v0.6/clients/go) and [Rust](/v0.6/clients/rust).
-- <span class="material-symbols-outlined">query_stats</span> **Data engineers**: see [loading](/v0.6/storage/), [SPARQL](/v0.6/query/) and [combining with SQL](/v0.6/operations/sql-composition).
-- <span class="material-symbols-outlined">school</span> **Ontologists**: see [reasoning](/v0.6/inference/) and [validation](/v0.6/validation/).
-- <span class="material-symbols-outlined">settings</span> **Operators**: see [install](/v0.6/operations/install), [errors and diagnostics](/v0.6/operations/errors) and [scale](/v0.6/scale/).
-- <span class="material-symbols-outlined">build</span> **Contributors**: see the [internals](/v0.6/internals/).
+## How this site states things {#claims}
 
-</div>
+Every figure and number here says what it rests on, because a documentation site that cannot distinguish between what is built and what is intended is not worth reading.
 
-## Scale
-
-The same extension runs a few triples in a container and very large
-graphs on one server:
-
-- a complete **Wikidata "truthy" dump, 8.2 billion triples**, loaded
-  into a single instance;
-- the full load → reason → query pipeline at **LUBM-500**, ending in a
-  112-million-quad materialized closure.
-
-See [Scale and benchmarks](/v0.6/scale/).
-
-## Get the bits
-
-- **Releases:** [github.com/styk-tv/pgRDF/releases](https://github.com/styk-tv/pgRDF/releases).
-  Archives for PostgreSQL 18 on x86-64 and arm64, with `SHA256SUMS`.
-- **Signed OCI bundle:** `ghcr.io/styk-tv/pgrdf-bundle`, with SLSA
-  build provenance you can check with
-  `gh attestation verify oci://ghcr.io/styk-tv/pgrdf-bundle:0.6.34 --repo styk-tv/pgRDF`.
-- **Current version and digests:**
-  [LATEST.md](https://github.com/styk-tv/pgRDF/blob/main/LATEST.md).
-- **What changed:** [CHANGELOG](https://github.com/styk-tv/pgRDF/blob/main/CHANGELOG.md).
-- **Source:** [github.com/styk-tv/pgRDF](https://github.com/styk-tv/pgRDF).
-
-[**Next — the ten-minute tour →**](/v0.6/tour)
+<span class="tag shipped">shipped</span> in a tagged release · <span class="tag measured">measured</span> a number from a run, with its method · <span class="tag gated">gated</span> partly done, with the gap named · <span class="tag roadmap">roadmap</span> not built yet
