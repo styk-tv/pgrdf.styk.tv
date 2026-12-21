@@ -54,6 +54,15 @@ Everything here is built and verified against console **v0.5.0** on **pgRDF 0.6.
 <li class="card"><a href="/console/running"><span class="card-k">What is it connected to?</span><span class="card-t">Running it</span><span class="card-n">1 part</span></a></li>
 </ul>
 
+## How it is built to be read {#built}
+
+Two decisions run through the whole interface and are easier to see once named.
+
+<ul class="cards">
+<li class="card"><a href="/console/where-numbers-come-from"><span class="card-k">The screen says 59 classes — says who?</span><span class="card-t">Where each number comes from</span><span class="card-n">seven levels, four sources, different freshness</span></a></li>
+<li class="card"><a href="/console/a-view-you-can-cite"><span class="card-k">Can I show this to someone?</span><span class="card-t">A view you can cite</span><span class="card-n">places, flags, and one call path</span></a></li>
+</ul>
+
 ## The other way round {#capability}
 
 Every screen resolves to something the engine already does. [**By pgRDF capability**](/console/by-capability) lists the seven capabilities behind the interface and the functions each one calls.

@@ -253,6 +253,13 @@ export default withMermaid(defineConfig({
           ],
         },
         {
+          text: 'How it is built to be read',
+          items: [
+            { text: 'Where each number comes from', link: '/console/where-numbers-come-from' },
+            { text: 'A view you can cite',          link: '/console/a-view-you-can-cite' },
+          ],
+        },
+        {
           text: 'For agents',
           items: [
             { text: 'The door an agent comes through', link: '/console/mcp' },
