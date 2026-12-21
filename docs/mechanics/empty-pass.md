@@ -67,9 +67,18 @@ When the engine says conforms, **and** that count is zero, **and** the shapes gr
 
 And then it does the thing that makes this more than a label:
 
-::: tip THE RUN DOES NOT ADVANCE
-A VACUOUS run is **not** advanced to validated, so `checkpoint` cannot follow it. Only a real pass moves a graph forward. The lifecycle refuses to build on an empty verdict, which means a vacuous pass cannot be laundered into a frozen, signed-off graph by a pipeline that only read the boolean.
+::: tip NO CHECKPOINT EVER RESTS ON IT
+Through the console's tools, a run it calls VACUOUS is **never advanced to validated** — and `checkpoint` refuses unless the graph is validated and its materialization is still current. So no checkpoint can rest on a vacuous run, and `admit` stops at one rather than carrying on: *the shapes never saw this data; nothing to admit.*
+
+The protection is not that the boolean changes. The engine's `conforms: true` is passed through verbatim; the console sets the verdict beside it. **A pipeline that read only the boolean would still be refused at the next step** — which is the stronger guarantee, because it does not depend on anyone reading carefully.
 :::
+
+Four things that sentence does not say, each of which matters more than it looks:
+
+1. **It is exactly as wide as VACUOUS is.** A run that is empty for `sh:targetNode`, `sh:targetSubjectsOf` or `sh:targetObjectsOf` targets reads as conforming, *is* advanced to validated, and **can** be checkpointed. The guarantee covers the verdict, not vacuity in general — see [the limits below](#vacuous-limits).
+2. **Validated is the console's record**, a ledger it keeps in the same database, not a fact the engine holds. A pipeline calling the engine's lock directly from SQL never meets this guard at all.
+3. **A vacuous run does not clear an earlier pass.** Validate against shapes A and conform; validate against shapes B and get VACUOUS; the graph is still validated on A's run and a checkpoint may follow. Nothing is laundered, because the checkpoint records *which* validation it rests on — shapes graph, verdict, focus count, time — so what is frozen names A's run and not B's.
+4. **That record is the real mechanism.** Freezing a graph does not assert that it is good. It asserts which judgment it was good against, and keeps the receipt beside the engine's own manifest.
 
 So in the console the two defences sit either side of the problem. The ordering refusal stops a premature validation before it happens; `pgrdf_validate` names it VACUOUS, for `sh:targetClass` targets, if it happens anyway.
 
