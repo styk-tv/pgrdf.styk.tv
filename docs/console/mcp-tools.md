@@ -99,7 +99,9 @@ Both are typed. Both carry a cure. Both mean nothing happened.
 | **admission** | a source whose `sha256` does not match the digest it was signed off with | the source is not the one that was approved |
 | **posture** | a write on a read-only door · `/mcp` switched off · a host not allowed | the posture, and what would permit it |
 
-The **order** row is the one worth sitting with. The lifecycle is not a convention the documentation recommends — it is enforced, and asking out of turn is refused with the correct order as the cure. That is the same fact [the pass that means nothing](/mechanics/empty-pass) demonstrates, arriving as a refusal instead of a misleading green tick.
+The **order** row is the one worth sitting with. The lifecycle is not a convention the documentation recommends — it is enforced, and asking out of turn is refused with the correct order as the cure. Note who is refusing: the console declines, **on the engine’s own record of whether the materialization is current**, stamped at materialize time. The engine supplies the evidence; the console does the declining — which is why these carry a policy name and no SQLSTATE.
+
+It is the same fact [the pass that means nothing](/mechanics/empty-pass) demonstrates, arriving early as a refusal instead of late as a misleading green tick.
 
 ### What the database declines {#engine}
 

@@ -39,6 +39,24 @@ A validation report that carries only the first column is not a weaker version o
 Read coverage before you read the verdict. If a shape judged nothing, it is not passing; it is absent. Ask whether its target class exists in the graph at all, and whether reasoning would put something there.
 :::
 
+## Two kinds of vacuity, and only one is caught for you {#strict}
+
+pgRDF does not leave all of this to your vigilance. `validate` runs with `strict => true` by default, and in that mode it **refuses to return a verdict that would be meaningless** — rather than returning one and hoping you read the small print.
+
+What strict mode catches is the grosser case: a **shapes graph that declares no targets at all**, including the wrong or empty shapes graph id that would otherwise report exactly the same `conforms: true` as a clean run. You get a refusal naming the problem and its cure, not a tick. <span class="tag shipped">shipped</span>
+
+```sql
+SELECT pgrdf.validate(pgrdf.graph_id('http://example.org/data'), 999);
+-- ERROR:  validate: shapes graph 999 declares no SHACL target (0 triples).
+--         Nothing would be selected, so a verdict would be vacuous …
+```
+
+What strict mode cannot catch is the case in the figure above. There, the shapes graph *does* declare a target — `sh:targetClass foaf:Person` is right there — and the shape is perfectly well formed. It simply matched nothing, because nothing in the graph is a `foaf:Person` **yet**. That is not a malformed request, so there is nothing for the engine to refuse; it is a true statement about an empty intersection.
+
+Which is the whole argument for running the two steps in order. A declared target that matches zero nodes is indistinguishable from a satisfied one if you read only the boolean — so the defence is not a stricter validator, it is materializing first and then reading coverage.
+
+<p class="go"><a href="/console/mcp-tools#refusals">How a refusal says which side declined →</a></p>
+
 ## Why this is a reasoning problem, not a SHACL problem {#alignment}
 
 SHACL targets are stated in terms of classes and paths. Whether a node belongs to a class is a question the ontology answers, and the ontology's answer is only complete after closure. Validating before reasoning therefore tests a graph against the shapes that happened to match, not against the shapes that apply.
