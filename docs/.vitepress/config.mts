@@ -158,6 +158,14 @@ export default withMermaid(defineConfig({
             { text: 'By pgRDF capability', link: '/console/by-capability' },
           ],
         },
+        {
+          text: 'For agents',
+          items: [
+            { text: 'The door an agent comes through', link: '/console/mcp' },
+            { text: 'Twenty-two tools',                link: '/console/mcp-tools' },
+            { text: 'The MCP panel',                   link: '/console/mcp-agents' },
+          ],
+        },
       ],
       '/': [
         {
