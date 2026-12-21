@@ -77,7 +77,7 @@ grade](/mechanics/typed-refusal): the report names the path, the value, and
 `DatatypeConstraintComponent`, which is a specific instruction about a
 specific node.
 
-<p class="go"><a href="/mechanics/a-typo-compiles">A predicate that does the same thing →</a> · <a href="/mechanics/two-files-one-graph">Two files that are one graph →</a></p>
+<p class="go"><a href="/mechanics/the-shape-wanted-an-integer">What a shape makes of all this →</a> · <a href="/mechanics/a-typo-compiles">A predicate that does the same thing →</a> · <a href="/mechanics/two-files-one-graph">Two files that are one graph →</a></p>
 
 ## The pattern underneath {#pattern}
 

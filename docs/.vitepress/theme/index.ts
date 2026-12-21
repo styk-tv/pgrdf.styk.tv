@@ -32,6 +32,7 @@ import WatchItClose     from './components/WatchItClose.vue'
 import WatchItList      from './components/WatchItList.vue'
 import WatchItWarn      from './components/WatchItWarn.vue'
 import WatchItOff       from './components/WatchItOff.vue'
+import WatchItType      from './components/WatchItType.vue'
 
 export default {
   extends: DefaultTheme,
@@ -73,5 +74,6 @@ export default {
     app.component('WatchItList', WatchItList)
     app.component('WatchItWarn', WatchItWarn)
     app.component('WatchItOff', WatchItOff)
+    app.component('WatchItType', WatchItType)
   },
 }
