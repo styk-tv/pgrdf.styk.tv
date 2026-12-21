@@ -6,6 +6,7 @@ import MaterializerDiff from './components/MaterializerDiff.vue'
 import TypedRefusal     from './components/TypedRefusal.vue'
 import DomainRange      from './components/DomainRange.vue'
 import RunHere          from './components/RunHere.vue'
+import TheLoop          from './components/TheLoop.vue'
 
 export default {
   extends: DefaultTheme,
@@ -17,5 +18,6 @@ export default {
     app.component('TypedRefusal', TypedRefusal)
     app.component('DomainRange', DomainRange)
     app.component('RunHere', RunHere)
+    app.component('TheLoop', TheLoop)
   },
 }

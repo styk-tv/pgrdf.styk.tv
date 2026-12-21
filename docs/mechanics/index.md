@@ -49,6 +49,7 @@ outline: [2, 2]
 ## Failure as a signal {#failure}
 
 <ul class="cards">
+<li class="card"><a href="/mechanics/the-loop"><span class="card-k">What stops a bad graph?</span><span class="card-t">The loop, and where it stops</span><span class="card-n">four runs, three refusals</span></a></li>
 <li class="card"><a href="/mechanics/typed-refusal"><span class="card-k">What do I do about it?</span><span class="card-t">Failure as a routing decision</span><span class="card-n">six results, four lanes</span></a></li>
 <li class="card"><a href="/console/mcp-tools#refusals"><span class="card-k">Who said no?</span><span class="card-t">Policy, or the database</span><span class="card-n">what you dispatch on</span></a></li>
 </ul>
@@ -61,4 +62,4 @@ outline: [2, 2]
 
 ## Still being written {#coming}
 
-The loop as a running machine · where a SPARQL query becomes SQL · closure as a fixpoint, counted round by round · what a digest proves · designing shapes an agent can recover from. <span class="tag roadmap">roadmap</span>
+Where a SPARQL query becomes SQL · closure as a fixpoint, counted round by round · what a digest proves · designing shapes an agent can recover from. <span class="tag roadmap">roadmap</span>

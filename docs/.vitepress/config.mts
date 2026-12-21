@@ -165,6 +165,7 @@ export default withMermaid(defineConfig({
         {
           text: 'Failure as a signal',
           items: [
+            { text: 'The loop, and where it stops', link: '/mechanics/the-loop' },
             { text: 'Failure as a routing decision', link: '/mechanics/typed-refusal' },
           ],
         },
