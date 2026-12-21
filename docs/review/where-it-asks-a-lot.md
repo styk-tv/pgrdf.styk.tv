@@ -27,7 +27,7 @@ So the label is wrong rather than merely ambiguous. A reader who takes `TRIPLES 
 
 <span class="tag measured">confirmed with the console's authors</span>
 
-<p class="fixed"><span class="fixed-k">fixed in the tree</span> Both top bars now call the asserted count <b>asserted</b>, not <b>triples</b>; inferred triples are counted apart, beside it. The tooltip reads <i>&ldquo;triples as loaded; the inferred ones are counted apart, beside it&rdquo;</i>, and text mode's bar carries the same change. <span class="tag gated">not yet released</span></p>
+<p class="fixed"><span class="fixed-k">fixed and released</span> Both top bars now call the asserted count <b>asserted</b>, not <b>triples</b>; inferred triples are counted apart, beside it. The tooltip reads <i>&ldquo;triples as loaded; the inferred ones are counted apart, beside it&rdquo;</i>, and text mode's bar carries the same change. <span class="tag shipped">console v0.5.0</span></p>
 
 ## 2. One number, two names {#agents}
 
@@ -45,7 +45,7 @@ And `seen` does not say **since when**. The answer is *since the console started
 
 **The fix:** drop one of the duplicate pair, and put the window on the label — `seen since start · 1`.
 
-<p class="fixed"><span class="fixed-k">fixed in the tree</span> Two numbers now, under two labels, each carrying its own scope: <b>seen since the console started</b> (in memory, up to 256, forgotten on restart) and <b>agents active in the last 5 minutes</b>. The panel head says whether <code>/mcp</code> is on or off instead of repeating a count. <a href="/console/mcp-agents#why">What the register is and is not</a>. <span class="tag gated">not yet released</span></p>
+<p class="fixed"><span class="fixed-k">fixed and released</span> Two numbers now, under two labels, each carrying its own scope: <b>seen since the console started</b> (in memory, up to 256, forgotten on restart) and <b>agents active in the last 5 minutes</b>. The panel head says whether <code>/mcp</code> is on or off instead of repeating a count. <a href="/console/mcp-agents#why">What the register is and is not</a>. <span class="tag shipped">console v0.5.0</span></p>
 
 ## 3. The folding is not adaptive, and I nearly said it was {#folding}
 
@@ -72,7 +72,7 @@ The second is the genuine accessibility defect: a toggle whose state is invisibl
 
 Both are small changes — a focus-visible label, and one attribute reflecting state.
 
-<p class="fixed"><span class="fixed-k">fixed in the tree</span> Each rail button now reports whether its panel is open (<code>aria-pressed</code>) and carries its name as an accessible label, and on keyboard focus that name appears beside the button rather than only on hover. The two halves got different fixes, which is right — the missing state was the accessibility defect, the hidden name the learnability one. <b>The icons are still bare at rest</b>, which was a deliberate choice and remains one. <span class="tag gated">not yet released</span></p>
+<p class="fixed"><span class="fixed-k">fixed and released</span> Each rail button now reports whether its panel is open (<code>aria-pressed</code>) and carries its name as an accessible label, and on keyboard focus that name appears beside the button rather than only on hover. The two halves got different fixes, which is right — the missing state was the accessibility defect, the hidden name the learnability one. <b>The icons are still bare at rest</b>, which was a deliberate choice and remains one. <span class="tag shipped">console v0.5.0</span></p>
 
 ## 5. A download arrow at nine pixels {#csv}
 
@@ -94,22 +94,24 @@ At that size the glyph is not legible as a direction, so a plus-minus is a reaso
 
 So on a phone — a view the console otherwise supports — a definition longer than four lines is simply unreadable, and the ellipsis that marks it is the one omission in the whole interface that does not come with a way to see what was omitted.
 
-<p class="fixed"><span class="fixed-k">fixed in the tree</span> A term's words, when cut, now offer <b>more</b> and then <b>less</b>, so touch and keyboard users can reach the whole definition. It appears only when the text is genuinely cut: <code>prov:Activity</code>'s 196-character definition gets the control, its 8-character label does not. <span class="tag gated">not yet released</span></p>
+<p class="fixed"><span class="fixed-k">fixed and released</span> A term's words, when cut, now offer <b>more</b> and then <b>less</b>, so touch and keyboard users can reach the whole definition. It appears only when the text is genuinely cut: <code>prov:Activity</code>'s 196-character definition gets the control, its 8-character label does not. <span class="tag shipped">console v0.5.0</span></p>
 
 ## Where they stand {#status}
 
-Four of the six are fixed in the console's tree, with the wording recorded under each above. They are not in a tagged release yet, so this page keeps them marked <span class="tag gated">not yet released</span> rather than quietly closing them.
+Four of the six are fixed, with the wording recorded under each above, and all four are in the tagged **console v0.5.0** rather than sitting in a branch. This page carried them as *not yet released* until that was confirmed, because a review that closes its own findings on a promise is not a review.
 
 | | finding | state |
 |---|---|---|
-| 1 | `TRIPLES` is not the triple count | fixed in the tree |
-| 2 | one number, two names | fixed in the tree |
+| 1 | `TRIPLES` is not the triple count | fixed · <span class="tag shipped">v0.5.0</span> |
+| 2 | one number, two names | fixed · <span class="tag shipped">v0.5.0</span> |
 | 3 | the folding is not adaptive | a finding about this review, not the console |
-| 4 | the icon rail cannot be heard | fixed in the tree |
+| 4 | the icon rail cannot be heard | fixed · <span class="tag shipped">v0.5.0</span> |
 | 5 | a download arrow at nine pixels | **open** |
-| 6 | prose reachable only by a mouse | fixed in the tree |
+| 6 | prose reachable only by a mouse | fixed · <span class="tag shipped">v0.5.0</span> |
 
 Finding 5 stands as written, and so does the closing point below it. Neither was argued down; both were read and left.
+
+<p class="behind"><span class="behind-k">what the shots show</span> The screenshots on these pages were taken before the fixes landed, so several still show the wording a finding is about. That is deliberate — a review page whose pictures have been quietly re-taken cannot be checked. Where a shot shows the old text, the finding above it says what it reads now.</p>
 
 ## What these add up to {#sum}
 

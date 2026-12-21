@@ -10,7 +10,7 @@ outline: [2, 2]
 <p class="page-q">Can a layer above do better than the boolean?</p>
 
 ::: warning WHICH LAYER YOU ARE ON
-This page is about the **pgRDF console**, a separate program that calls the same engine. Validating from psql you will never see the verdict described here. <span class="tag gated">console v0.5.0 — release pending</span>
+This page is about the **pgRDF console**, a separate program that calls the same engine. Validating from psql you will never see the verdict described here. <span class="tag shipped">console v0.5.0</span>
 :::
 
 The engine answers the question it was asked, correctly: does this graph conform? When nothing was in scope, the honest answer is yes. [The problem](/mechanics/empty-pass) is that *yes* is also the answer when everything was in scope and everything was fine.

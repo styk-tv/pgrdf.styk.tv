@@ -21,7 +21,7 @@ Here is the measured answer, not the intended one.
 | a shape that is itself both an `rdfs:Class` and a `sh:NodeShape` | **yes** |
 | `sh:targetNode`, `sh:targetSubjectsOf`, `sh:targetObjectsOf` | **no** — and declaring any of them suppresses the verdict entirely |
 
-<p class="behind"><span class="behind-k">measured</span> pgRDF 0.6.44, on a scratch pair of graphs, dropped afterwards. <span class="tag measured">measured</span> <span class="tag gated">console v0.5.0 — release pending</span></p>
+<p class="behind"><span class="behind-k">measured</span> pgRDF 0.6.44, on a scratch pair of graphs, dropped afterwards. <span class="tag measured">measured</span> <span class="tag shipped">console v0.5.0</span></p>
 
 The second row is the interesting one, because it used to read **no**.
 
@@ -85,7 +85,7 @@ And `"x"` is not an integer. The same data, judged by [a shape that is itself th
 
 <p class="lede">The engine's answer was true. The run was empty. Only the count could tell the difference, and the count is what refused to advance it.</p>
 
-<p class="behind"><span class="behind-k">measured</span> pgRDF 0.6.44, console 0.5.0, on 2026-12-21, on scratch graphs since dropped. <span class="tag measured">measured</span> <span class="tag gated">console v0.5.0 — release pending</span></p>
+<p class="behind"><span class="behind-k">measured</span> pgRDF 0.6.44, console 0.5.0, on 2026-12-21, on scratch graphs since dropped. <span class="tag measured">measured</span> <span class="tag shipped">console v0.5.0</span></p>
 
 This is the clearest statement of what the verdict is for. Strict mode is a text-level check over the shapes graph; the count is a query over the data. Two different questions, and the second one catches what the first was never asked.
 

@@ -15,7 +15,7 @@ What stops it is that **the next step refuses**.
 
 ## The guarantee {#guarantee}
 
-Through the console's tools, a run it calls [VACUOUS](/mechanics/vacuous-verdict) is never advanced to *validated*. And `checkpoint` refuses unless the graph is validated and its materialization is still current. So **no checkpoint rests on a vacuous run**, and `admit` — which chains the whole lifecycle — stops at one rather than carrying on: *the shapes never saw this data; nothing to admit.* <span class="tag gated">console v0.5.0 — release pending</span>
+Through the console's tools, a run it calls [VACUOUS](/mechanics/vacuous-verdict) is never advanced to *validated*. And `checkpoint` refuses unless the graph is validated and its materialization is still current. So **no checkpoint rests on a vacuous run**, and `admit` — which chains the whole lifecycle — stops at one rather than carrying on: *the shapes never saw this data; nothing to admit.* <span class="tag shipped">console v0.5.0</span>
 
 The important part is what this does *not* depend on. The report still says `conforms: true`. A pipeline that read only the boolean, drew the wrong conclusion and carried on would **still be refused at the next step**. The protection does not require anyone to read carefully, which is the only kind of protection worth having.
 

@@ -49,7 +49,7 @@ validate requires lifecycle state [materialized, validated]
 cure — order: import → materialize → validate → checkpoint
 ```
 
-This one carries no SQLSTATE, because nothing in the engine went wrong. It is a **policy** refusal: the request was well-formed, the graph was healthy, and the answer was withheld because answering would have been misleading. <span class="tag gated">console v0.5.0 — release pending</span>
+This one carries no SQLSTATE, because nothing in the engine went wrong. It is a **policy** refusal: the request was well-formed, the graph was healthy, and the answer was withheld because answering would have been misleading. <span class="tag shipped">console v0.5.0</span>
 
 <p class="go"><a href="/console/mcp-tools#refusals">Which side refuses, and what it carries →</a></p>
 

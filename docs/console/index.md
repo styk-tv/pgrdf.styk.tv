@@ -9,8 +9,8 @@ outline: [2, 2]
 
 <p class="lede">A web console for a pgRDF database, taken apart into the things it does: every named graph at a glance, a graph's classes and terms one step closer, SPARQL and the SQL it becomes, shapes laid over the data, two graphs compared, and the agents that reach the same database through MCP. Each part has a picture in a dark and a light theme, and the keys that get there.</p>
 
-::: warning NOT RELEASED YET
-Everything here is built and verified against console **v0.5.0** on **pgRDF 0.6.44**, but the v0.5.0 tag is still pending a gate. <span class="tag gated">gated — release pending</span>
+::: info WHAT THESE PAGES WERE BUILT AGAINST
+Console **v0.5.0** on **pgRDF 0.6.44**, and v0.5.0 is now tagged. From here the console ships patch releases — v0.5.1, v0.5.2 — so a panel may gain detail these pages do not yet show. Where that happens the page says so rather than being quietly amended. <span class="tag shipped">console v0.5.0</span>
 :::
 
 ## Ways to read it {#paths}
