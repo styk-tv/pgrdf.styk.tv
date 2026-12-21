@@ -12,6 +12,7 @@ import ClosureRounds    from './components/ClosureRounds.vue'
 import SparqlToSql      from './components/SparqlToSql.vue'
 import TwoTables        from './components/TwoTables.vue'
 import DigestProof      from './components/DigestProof.vue'
+import WatchItRead      from './components/WatchItRead.vue'
 
 export default {
   extends: DefaultTheme,
@@ -29,5 +30,6 @@ export default {
     app.component('SparqlToSql', SparqlToSql)
     app.component('TwoTables', TwoTables)
     app.component('DigestProof', DigestProof)
+    app.component('WatchItRead', WatchItRead)
   },
 }

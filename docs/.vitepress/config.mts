@@ -160,6 +160,7 @@ export default withMermaid(defineConfig({
         {
           text: 'Judging a graph',
           items: [
+            { text: 'Watch it reason',              link: '/mechanics/watch-it-reason' },
             { text: 'The pass that means nothing',   link: '/mechanics/empty-pass' },
             { text: 'Validate after you reason',     link: '/mechanics/validate-after-reasoning' },
             { text: 'The engine refuses',            link: '/mechanics/strict-mode' },
