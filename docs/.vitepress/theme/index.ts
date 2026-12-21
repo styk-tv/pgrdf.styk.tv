@@ -8,6 +8,7 @@ import DomainRange      from './components/DomainRange.vue'
 import RunHere          from './components/RunHere.vue'
 import TheLoop          from './components/TheLoop.vue'
 import ErrorTriage      from './components/ErrorTriage.vue'
+import ClosureRounds    from './components/ClosureRounds.vue'
 
 export default {
   extends: DefaultTheme,
@@ -21,5 +22,6 @@ export default {
     app.component('RunHere', RunHere)
     app.component('TheLoop', TheLoop)
     app.component('ErrorTriage', ErrorTriage)
+    app.component('ClosureRounds', ClosureRounds)
   },
 }

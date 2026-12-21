@@ -159,6 +159,7 @@ export default withMermaid(defineConfig({
           text: 'What reasoning is for',
           items: [
             { text: 'Facts you did not write',       link: '/mechanics/what-reasoning-added' },
+            { text: 'Closure is a fixpoint',         link: '/mechanics/closure-is-a-fixpoint' },
             { text: 'Domain and range do not check', link: '/mechanics/domain-and-range' },
             { text: 'Absence is not denial',         link: '/mechanics/absence-is-not-denial' },
           ],
