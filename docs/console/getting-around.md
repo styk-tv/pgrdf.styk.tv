@@ -42,6 +42,42 @@ b saves where you are (level, selection, view and lens) by name; the places pane
 
 <p class="keys"><span class="keys-k">Keys</span> <kbd>b</kbd> <kbd>⇧B</kbd></p>
 
+## The overview map {#overview}
+
+<figure class="shot">
+  <a href="/console/7-5-overview.light.jpg" class="light-only" title="Full size"><img src="/console/7-5-overview.light.webp" alt="The overview map, with the view rectangle on it" width="960" height="542" loading="lazy" decoding="async"></a>
+  <a href="/console/7-5-overview.dark.jpg" class="dark-only" title="Full size"><img src="/console/7-5-overview.dark.webp" alt="The overview map, with the view rectangle on it" width="960" height="542" loading="lazy" decoding="async"></a>
+</figure>
+
+When the drawing is bigger than the window, a small map of all of it shows the
+part you are looking at as a frame. Click anywhere on it to move there.
+
+It sits in **the corner with the fewest boxes under it** rather than a fixed
+one, which is a small decision worth noticing: a map pinned to a corner
+eventually covers the thing you went looking for, and then you are moving the
+drawing to see the instrument that was supposed to help you move the drawing.
+
+<p class="keys"><span class="keys-k">Keys</span> <kbd>⇧M</kbd> shows or hides it</p>
+
+## Keeping only what matters {#sections}
+
+<figure class="shot">
+  <a href="/console/7-6-sections.light.jpg" class="light-only" title="Full size"><img src="/console/7-6-sections.light.webp" alt="A section: the selection and its links kept, the rest faded" width="960" height="542" loading="lazy" decoding="async"></a>
+  <a href="/console/7-6-sections.dark.jpg" class="dark-only" title="Full size"><img src="/console/7-6-sections.dark.webp" alt="A section: the selection and its links kept, the rest faded" width="960" height="542" loading="lazy" decoding="async"></a>
+</figure>
+
+<kbd>o</kbd> keeps the selection and its links and fades everything else out.
+The pill then says how much is kept — **15 of 59** — widens it one hop at a
+time, or brings everything back.
+
+That count is the point. Hiding things is easy; hiding things while saying how
+much you hid is the habit that runs through this whole interface, and it is
+the same instinct as [the trail line naming the predicates it
+folded](/console/where-numbers-come-from#trail). A view narrowed to fifteen
+boxes with no denominator looks exactly like a graph that only has fifteen.
+
+<p class="keys"><span class="keys-k">Keys</span> <kbd>o</kbd> narrow · <kbd>⇧O</kbd> everything again</p>
+
 ## On a phone {#phone}
 
 <figure class="shot">
