@@ -115,6 +115,7 @@ export default withMermaid(defineConfig({
     // Three entries. The logo is home; everything else is reached from a
     // section index, the way fastwsp.com is built.
     nav: [
+      { text: 'Mechanics',   link: '/mechanics/', activeMatch: '^/mechanics/' },
       { text: 'The console', link: '/console/', activeMatch: '^/console/' },
       { text: 'Reference',   link: '/v0.6/tour', activeMatch: '^/v0\\.6/' },
       {
@@ -128,6 +129,17 @@ export default withMermaid(defineConfig({
     ],
 
     sidebar: {
+      '/mechanics/': [
+        {
+          text: 'Mechanics',
+          items: [
+            { text: 'All the mechanics',          link: '/mechanics/' },
+            { text: 'The pass that means nothing',link: '/mechanics/empty-pass' },
+            { text: 'Facts you did not write',    link: '/mechanics/what-reasoning-added' },
+            { text: 'Failure as a routing decision', link: '/mechanics/typed-refusal' },
+          ],
+        },
+      ],
       '/console/': [
         {
           text: 'The console',

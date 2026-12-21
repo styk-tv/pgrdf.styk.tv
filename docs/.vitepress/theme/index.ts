@@ -1,6 +1,17 @@
 import DefaultTheme from 'vitepress/theme'
 import './custom.css'
 
+import VacuousPass      from './components/VacuousPass.vue'
+import MaterializerDiff from './components/MaterializerDiff.vue'
+import TypedRefusal     from './components/TypedRefusal.vue'
+
 export default {
   extends: DefaultTheme,
+  enhanceApp({ app }) {
+    // The mechanics. Each one is a flat SVG you can operate; none of them
+    // is a picture of a process, they run the process.
+    app.component('VacuousPass', VacuousPass)
+    app.component('MaterializerDiff', MaterializerDiff)
+    app.component('TypedRefusal', TypedRefusal)
+  },
 }
