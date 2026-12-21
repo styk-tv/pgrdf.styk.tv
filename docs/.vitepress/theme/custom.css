@@ -268,3 +268,36 @@ html.dark {
   color: var(--vp-c-text-2);
   font-variation-settings: 'wght' 300, 'opsz' 24;
 }
+
+/* ── section indexes: cards, the way a section index works on the sister site ── */
+.lede{font-size:1.18rem;line-height:1.6;color:var(--pg-body);margin:0 0 20px}
+.page-q{font-size:1.1rem;color:var(--pg-label);margin:-6px 0 20px}
+.cards{list-style:none;display:grid;gap:12px;padding:0;margin:16px 0;
+       grid-template-columns:repeat(auto-fill,minmax(248px,1fr))}
+.cards li{margin:0}
+.cards a{display:flex;flex-direction:column;gap:5px;height:100%;padding:14px 16px;
+         border:1px solid var(--pg-rule);border-radius:11px;background:var(--pg-card);
+         text-decoration:none;transition:border-color .15s,transform .15s}
+.cards a:hover{border-color:var(--pg-accent);transform:translateY(-1px)}
+.card-k{font-size:12.5px;color:var(--pg-label);line-height:1.35}
+.card-t{font-weight:650;font-size:1.05rem;color:var(--pg-fg)}
+.card-n{font-size:12px;color:var(--pg-dim);margin-top:auto}
+.trail{font-size:14px;color:var(--pg-label);margin:0 0 18px;line-height:1.9}
+.meta{font-size:13px;color:var(--pg-dim);margin-top:22px}
+.pager{font-size:14.5px;margin-top:8px}
+
+/* ── screenshots: one picture, two themes ── */
+.shot{margin:18px 0;border:1px solid var(--pg-rule2);border-radius:10px;overflow:hidden;background:var(--pg-bg2)}
+.shot img{display:block;width:100%;height:auto}
+.shot .dark-only{display:none}
+html.dark .shot .light-only{display:none}
+html.dark .shot .dark-only{display:block}
+.shot-pending{font-size:14px;color:var(--pg-dim);border:1px dashed var(--pg-rule2);
+              border-radius:10px;padding:22px;text-align:center;margin:18px 0}
+
+/* ── keys ── */
+.keys{font-size:14px;color:var(--pg-label);margin:10px 0 0}
+.keys-k{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--pg-dim);margin-right:6px}
+.keys kbd,.vp-doc kbd{display:inline-block;font:600 12px var(--vp-font-family-mono);
+      border:1px solid var(--pg-rule2);border-bottom-width:2px;border-radius:5px;
+      padding:2px 6px;background:var(--pg-card);color:var(--pg-fg);margin:0 2px}

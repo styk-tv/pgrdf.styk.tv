@@ -112,39 +112,40 @@ export default withMermaid(defineConfig({
     logo: '/logo.svg',
     siteTitle: 'pgRDF',
 
+    // Three entries. The logo is home; everything else is reached from a
+    // section index, the way fastwsp.com is built.
     nav: [
-      {
-        text: 'Docs',
-        items: [
-          { text: 'Introduction',       link: '/' },
-          { text: 'Install',            link: '/v0.6/operations/install' },
-          { text: 'Ten-minute tour',    link: '/v0.6/tour' },
-          { text: 'Function reference', link: '/v0.6/reference/functions' },
-        ],
-      },
+      { text: 'The console', link: '/console/', activeMatch: '^/console/' },
+      { text: 'Reference',   link: '/v0.6/tour', activeMatch: '^/v0\\.6/' },
       {
         text: 'Releases',
         items: [
-          {
-            text: 'Latest — v0.6.34',
-            items: [
-              { text: 'Release notes (v0.6.34)', link: 'https://github.com/styk-tv/pgRDF/releases/tag/v0.6.34' },
-              { text: 'Artifacts and digests',   link: 'https://github.com/styk-tv/pgRDF/blob/main/LATEST.md' },
-              { text: 'CHANGELOG',               link: 'https://github.com/styk-tv/pgRDF/blob/main/CHANGELOG.md' },
-            ],
-          },
-          {
-            text: 'More',
-            items: [
-              { text: 'All releases',        link: 'https://github.com/styk-tv/pgRDF/releases' },
-            ],
-          },
+          { text: 'Release notes',          link: 'https://github.com/styk-tv/pgRDF/releases' },
+          { text: 'Artifacts and digests',  link: 'https://github.com/styk-tv/pgRDF/blob/main/LATEST.md' },
+          { text: 'CHANGELOG',              link: 'https://github.com/styk-tv/pgRDF/blob/main/CHANGELOG.md' },
         ],
       },
-      { text: 'GitHub', link: 'https://github.com/styk-tv/pgRDF' },
     ],
 
     sidebar: {
+      '/console/': [
+        {
+          text: 'The console',
+          items: [
+            { text: 'All of the console',  link: '/console/' },
+            { text: 'At a glance',         link: '/console/at-a-glance' },
+            { text: 'The catalog',         link: '/console/catalog' },
+            { text: 'Inside a graph',      link: '/console/inside-a-graph' },
+            { text: 'Ask',                 link: '/console/ask' },
+            { text: 'Shapes',              link: '/console/shapes' },
+            { text: 'Compare',             link: '/console/compare' },
+            { text: 'Agents',              link: '/console/agents' },
+            { text: 'Getting around',      link: '/console/getting-around' },
+            { text: 'The workbench',       link: '/console/workbench' },
+            { text: 'Running it',          link: '/console/running' },
+          ],
+        },
+      ],
       '/': [
         {
           text: 'Getting started',
