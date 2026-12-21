@@ -1,0 +1,7 @@
+<http://example.org/bob> <http://xmlns.com/foaf/0.1/knows> <http://example.org/alice> .
+_:zz9 <http://example.org/worksOn> <http://example.org/apollo> .
+<http://example.org/alice> <http://example.org/worksOn> <http://example.org/apollo> .
+<http://example.org/alice> <http://xmlns.com/foaf/0.1/knows> _:zz9 .
+<http://example.org/bob> <http://xmlns.com/foaf/0.1/name> "Bob" .
+_:zz9 <http://xmlns.com/foaf/0.1/name> "Carol" .
+<http://example.org/alice> <http://xmlns.com/foaf/0.1/name> "Alice" .
