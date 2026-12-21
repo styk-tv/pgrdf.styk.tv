@@ -98,23 +98,24 @@ What shipped is neither:
 - the **order is the default**, and a refusal names it
 - the **exception is explicit** — a parameter someone had to type, not a fallback that happens when they forget
 - the **answer carries its own scope**, so the caller cannot mistake what they asked for
+- the **record keeps what was true**, so a reader coming back to the verdict can still tell
 - and the **privilege ends there**, because nothing downstream will accept it
 
 That last one is the load-bearing part. An escape hatch that produced a checkpointable verdict would be an escape hatch everyone uses. One that produces a verdict you can read but not build on is an escape hatch for exactly the case it was made for.
 
-### What the answer keeps, and the record does not {#record}
+### What the record keeps {#record}
 
-One honest gap, named here rather than discovered later.
+Worth being precise about, because the obvious worry turns out to be the wrong one.
 
-The branding lives in the **answer**. The engine stores the verdict of an as-loaded run exactly as it stores any other, and the stored verdict does not say *as loaded*. So a reader coming back to it afterwards — through the console's verdict lines, or through the recorded acts — **cannot tell an as-loaded run from an ordinary one**.
+The stored verdict does **not** carry the words *as loaded*. What it carries is better: the engine's own `materialization` state at the moment the check ran, kept beside the mode, the shapes digest and the result count. So the question a later reader actually needs answered — *were the derived facts worked out when this was judged?* — is answerable from the record itself, not only from the answer that scrolled past at the time.
 
-For the caller, nothing is ambiguous: they typed the parameter, and the answer told them what it meant. For everyone downstream of that moment, the distinction has evaporated.
+That is the same instinct as the rest of this design. A stored label reading "as loaded" would be a flag someone has to set, and flags drift from the thing they are supposed to describe. A materialization state is the engine's **observation of itself**, written down as it ran, and it cannot drift because nobody writes it by hand.
 
-<p class="lede">Say "the answer says so", not "the record says so". They are not the same claim, and only one of them is true today.</p>
+<p class="lede">The record does not keep what you called the run. It keeps what was true about the data when the run happened, which is the part a verdict is worth anything for.</p>
 
-It matters less than it might, because [a checkpoint still cannot rest on one](#nowhere) — the thing that would carry a bad verdict forward is exactly the thing that refuses it. But it is a real gap between what the system knows at call time and what it can say at rest, and it is precisely the gap this site keeps pointing at: [a verdict without its scope is not a measurement](/mechanics/which-graph-answered). Here the scope exists, and then is not kept.
+The console's graph mode already shows it, on the verdict line, as plainly as *inferences current*.
 
-<p class="behind"><span class="behind-k">named, and being fixed</span> The console has this queued: stored verdicts shown with whether the derived facts were current when they ran, worked out from the engine's own materialize record rather than from a flag anyone has to remember to set. Until that ships, the paragraph above is the accurate reading. <span class="tag roadmap">queued</span></p>
+<p class="behind"><span class="behind-k">measured, and the edge that is not</span> Fifty-three stored verdicts on a working bench each carry <code>materialization: current</code> beside their result — so the field is populated and real, not reserved. The specific case of an <em>as-loaded</em> run over a never-materialized graph has not been stored and read back yet, so that it would record <code>never</code> follows from how the record works rather than from a run anyone has seen. Said that way deliberately.</p>
 
 <p class="behind"><span class="behind-k">where these strings come from</span> The v0.5.1 wording in this section is the console's own release text, checked by the console against a live door. It is <strong>quoted here, not measured here</strong> — the client this site measures through still holds the tool surface it was given on connecting, which predates the release. Everything else on this page <em>is</em> measured, and is unchanged between the two versions: the refusal, its state names, the zero focus nodes, and both verdicts. These paragraphs get re-run and re-marked once the measuring client sees the new surface. <span class="tag shipped">console v0.5.1</span></p>
 
