@@ -185,6 +185,7 @@ export default withMermaid(defineConfig({
             { text: 'Two files, one graph',             link: '/mechanics/two-files-one-graph' },
             { text: 'It prints the same',              link: '/mechanics/it-prints-the-same' },
             { text: 'Every row was true',             link: '/mechanics/every-row-was-true' },
+            { text: 'The walk that stopped',          link: '/mechanics/the-walk-that-stopped' },
             { text: 'Domain and range do not check', link: '/mechanics/domain-and-range' },
             { text: 'Absence is not denial',         link: '/mechanics/absence-is-not-denial' },
           ],

@@ -16,6 +16,9 @@ const props = defineProps({
   prefixes:    { type: String, default: '' },
   interval:    { type: Number, default: 5200 },
   viewBox:     { type: String, default: '0 0 760 310' },
+  // Most figures re-ask to CONFIRM. One re-asks to show a DIVERGENCE, where the
+  // claim is that the two engines differ — so the label has to be overridable.
+  ckLabel:     { type: String, default: 'the same answer, asked again here' },
 })
 
 const at      = ref(0)
@@ -98,7 +101,7 @@ defineExpose({ at, cur })
 
     <div class="sf-pane sf-out">
       <p class="sf-h">{{ outTitle }}</p>
-      <p v-if="engine === 'ready' && live && live.ok" class="sf-ck ok">✓ the same answer, asked again here in {{ live.ms }} ms</p>
+      <p v-if="engine === 'ready' && live && live.ok" class="sf-ck ok">✓ {{ ckLabel }} in {{ live.ms }} ms</p>
       <p v-else-if="engine === 'ready' && live && live.ok === false" class="sf-ck no">✗ this browser got a different answer</p>
       <p v-else-if="live && live.err" class="sf-ck off">could not re-ask: {{ live.err }}</p>
       <p v-else-if="engine === 'off'" class="sf-ck off">stated when this page was built; no engine here to re-ask</p>

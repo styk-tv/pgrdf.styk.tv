@@ -68,6 +68,8 @@ and the engine's behaviour have come apart without anyone deciding so.
 So the division is deliberate: the engine reports the cut it made, stays quiet
 about the cut you made, and refuses on the cut neither of you chose.
 
+<p class="go"><a href="/mechanics/the-walk-that-stopped">Watch the third one bite — and turn a short answer into a false one →</a></p>
+
 ## What to actually do {#do}
 
 **Count before you list.** `COUNT(*)` is one cheap query and it is the only
