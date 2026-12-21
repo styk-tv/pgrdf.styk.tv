@@ -62,6 +62,10 @@ Every screen resolves to something the engine already does. [**By pgRDF capabili
 
 The console is not the only way in. The same binary serves an MCP endpoint, and an agent calling it goes down the same call path the interface does — [**the door an agent comes through**](/console/mcp) covers the transport and who is allowed in, [**twenty-two tools**](/console/mcp-tools) covers what can be asked for.
 
+## And one that argues with it {#review}
+
+These pages describe what the console does. [A design review](/review/) assesses it — what the interface gets unusually right, and [six findings](/review/where-it-asks-a-lot) confirmed with its authors rather than guessed at.
+
 ## About these pages {#about}
 
 - The console is one Rust binary. It serves the UI, a small JSON API and an MCP endpoint, and reads pgRDF's public SQL surface only. It needs pgRDF 0.6.42 or later.

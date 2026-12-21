@@ -125,7 +125,14 @@ export default withMermaid(defineConfig({
     // section index, the way fastwsp.com is built.
     nav: [
       { text: 'Mechanics',   link: '/mechanics/', activeMatch: '^/mechanics/' },
-      { text: 'The console', link: '/console/', activeMatch: '^/console/' },
+      {
+        text: 'The console',
+        activeMatch: '^/(console|review)/',
+        items: [
+          { text: 'What it does',    link: '/console/' },
+          { text: 'A design review', link: '/review/' },
+        ],
+      },
       {
         text: 'Reference',
         activeMatch: '^/(lld|v0\\.6)/',
@@ -188,7 +195,20 @@ export default withMermaid(defineConfig({
           ],
         },
       ],
-      '/lld/': [
+      '/review/': [
+      {
+        text: 'A design review',
+        items: [
+          { text: 'How this was done',      link: '/review/' },
+          { text: 'It tells you what it hid', link: '/review/it-tells-you-what-it-hid' },
+          { text: '“Named by — it said so”', link: '/review/named-by-it-said-so' },
+          { text: 'Coverage in the chrome', link: '/review/coverage-in-the-chrome' },
+          { text: 'The method is on screen', link: '/review/the-method-is-on-screen' },
+          { text: 'Where it asks a lot',    link: '/review/where-it-asks-a-lot' },
+        ],
+      },
+    ],
+    '/lld/': [
       {
         text: 'How it is built',
         items: [

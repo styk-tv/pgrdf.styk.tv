@@ -61,6 +61,34 @@ Two near-misses, both refused by [strict mode](/mechanics/strict-mode) as *decla
 
 The console counts only what the engine was observed to target. Recognising more than the engine does would mean reporting focus nodes for a run in which nothing was selected — turning a vacuous run into a pass, which is exactly the failure direction the previous section rules out.
 
+## The count catches what the engine's pre-check lets through {#precheck}
+
+Strict mode refuses a shapes graph that declares no target. That check is **coarser than it looks**, and the gap is exactly what the count exists to cover.
+
+Put an unrelated `rdfs:Class` beside an unrelated `sh:NodeShape` — neither of them the other — and nothing selects anything:
+
+```turtle
+ex:Person   a rdfs:Class .
+ex:AgeShape a sh:NodeShape ;
+  sh:property [ sh:path ex:age ; sh:datatype xsd:integer ] .
+```
+
+Against a graph where `ex:bob` is an `ex:Person` with `ex:age "x"`, here is what each layer said:
+
+| layer | answer |
+|---|---|
+| strict mode | **no refusal** — the *declares no target* check did not fire |
+| the engine | `conforms: true`, no results, 3.6 ms, act recorded |
+| the console | **VACUOUS** — 0 focus nodes · 0 target classes · 0 other target kinds |
+
+And `"x"` is not an integer. The same data, judged by [a shape that is itself the class](#bug), **fails bob**. Here nobody looked at him at all.
+
+<p class="lede">The engine's answer was true. The run was empty. Only the count could tell the difference, and the count is what refused to advance it.</p>
+
+<p class="behind"><span class="behind-k">measured</span> pgRDF 0.6.44, console 0.5.0, on 2026-12-21, on scratch graphs since dropped. <span class="tag measured">measured</span> <span class="tag gated">console v0.5.0 — release pending</span></p>
+
+This is the clearest statement of what the verdict is for. Strict mode is a text-level check over the shapes graph; the count is a query over the data. Two different questions, and the second one catches what the first was never asked.
+
 ---
 
 <p class="pager"><a href="/mechanics/vacuous-verdict">← A verdict for the empty case</a> · <a href="/mechanics/">All the mechanics</a> · <a href="/mechanics/shape-targets">The four ways a shape finds work →</a></p>
