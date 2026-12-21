@@ -1,0 +1,78 @@
+<http://example.org/Designer> <http://www.w3.org/2000/01/rdf-schema#label> "Designer" .
+<http://example.org/Designer> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <http://xmlns.com/foaf/0.1/Person> .
+<http://example.org/Engineer> <http://www.w3.org/2000/01/rdf-schema#label> "Engineer" .
+<http://example.org/Engineer> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <http://xmlns.com/foaf/0.1/Person> .
+<http://example.org/Manager> <http://www.w3.org/2000/01/rdf-schema#label> "Manager" .
+<http://example.org/Manager> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <http://xmlns.com/foaf/0.1/Person> .
+<http://example.org/Project> <http://www.w3.org/2000/01/rdf-schema#label> "Project" .
+<http://example.org/Researcher> <http://www.w3.org/2000/01/rdf-schema#label> "Researcher" .
+<http://example.org/Researcher> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <http://xmlns.com/foaf/0.1/Person> .
+<http://example.org/alice> <http://example.org/knows> <http://example.org/bob> .
+<http://example.org/alice> <http://example.org/knows> <http://example.org/grace> .
+<http://example.org/alice> <http://example.org/worksOn> <http://example.org/apollo> .
+<http://example.org/alice> <http://example.org/worksOn> <http://example.org/borealis> .
+<http://example.org/alice> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Engineer> .
+<http://example.org/alice> <http://www.w3.org/2000/01/rdf-schema#label> "Alice Okonkwo" .
+<http://example.org/alice> <http://xmlns.com/foaf/0.1/name> "Alice Okonkwo" .
+<http://example.org/apollo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Project> .
+<http://example.org/apollo> <http://www.w3.org/2000/01/rdf-schema#label> "Apollo" .
+<http://example.org/bob> <http://example.org/knows> <http://example.org/carol> .
+<http://example.org/bob> <http://example.org/worksOn> <http://example.org/apollo> .
+<http://example.org/bob> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Engineer> .
+<http://example.org/bob> <http://www.w3.org/2000/01/rdf-schema#label> "Bob Lindqvist" .
+<http://example.org/bob> <http://xmlns.com/foaf/0.1/name> "Bob Lindqvist" .
+<http://example.org/borealis> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Project> .
+<http://example.org/borealis> <http://www.w3.org/2000/01/rdf-schema#label> "Borealis" .
+<http://example.org/carol> <http://example.org/knows> <http://example.org/dan> .
+<http://example.org/carol> <http://example.org/worksOn> <http://example.org/cinder> .
+<http://example.org/carol> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Designer> .
+<http://example.org/carol> <http://www.w3.org/2000/01/rdf-schema#label> "Carol Nkemdirim" .
+<http://example.org/carol> <http://xmlns.com/foaf/0.1/name> "Carol Nkemdirim" .
+<http://example.org/cinder> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Project> .
+<http://example.org/cinder> <http://www.w3.org/2000/01/rdf-schema#label> "Cinder" .
+<http://example.org/dan> <http://example.org/knows> <http://example.org/erin> .
+<http://example.org/dan> <http://example.org/worksOn> <http://example.org/borealis> .
+<http://example.org/dan> <http://example.org/worksOn> <http://example.org/delta> .
+<http://example.org/dan> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Engineer> .
+<http://example.org/dan> <http://www.w3.org/2000/01/rdf-schema#label> "Dan Petrov" .
+<http://example.org/dan> <http://xmlns.com/foaf/0.1/name> "Dan Petrov" .
+<http://example.org/delta> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Project> .
+<http://example.org/delta> <http://www.w3.org/2000/01/rdf-schema#label> "Delta Rewrite" .
+<http://example.org/ember> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Project> .
+<http://example.org/ember> <http://www.w3.org/2000/01/rdf-schema#label> "Ember" .
+<http://example.org/erin> <http://example.org/worksOn> <http://example.org/apollo> .
+<http://example.org/erin> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Manager> .
+<http://example.org/erin> <http://www.w3.org/2000/01/rdf-schema#label> "Erin Vasquez" .
+<http://example.org/erin> <http://xmlns.com/foaf/0.1/name> "Erin Vasquez" .
+<http://example.org/frank> <http://example.org/worksOn> <http://example.org/cinder> .
+<http://example.org/frank> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Designer> .
+<http://example.org/frank> <http://www.w3.org/2000/01/rdf-schema#label> "Frank Osei" .
+<http://example.org/frank> <http://xmlns.com/foaf/0.1/name> "Frank Osei" .
+<http://example.org/grace> <http://example.org/knows> <http://example.org/hana> .
+<http://example.org/grace> <http://example.org/worksOn> <http://example.org/delta> .
+<http://example.org/grace> <http://example.org/worksOn> <http://example.org/ember> .
+<http://example.org/grace> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Engineer> .
+<http://example.org/grace> <http://www.w3.org/2000/01/rdf-schema#label> "Grace Mbeki" .
+<http://example.org/grace> <http://xmlns.com/foaf/0.1/name> "Grace Mbeki" .
+<http://example.org/hana> <http://example.org/knows> <http://example.org/ivan> .
+<http://example.org/hana> <http://example.org/worksOn> <http://example.org/ember> .
+<http://example.org/hana> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Researcher> .
+<http://example.org/hana> <http://www.w3.org/2000/01/rdf-schema#label> "Hana Yildirim" .
+<http://example.org/hana> <http://xmlns.com/foaf/0.1/name> "Hana Yildirim" .
+<http://example.org/ivan> <http://example.org/worksOn> <http://example.org/ember> .
+<http://example.org/ivan> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Researcher> .
+<http://example.org/ivan> <http://www.w3.org/2000/01/rdf-schema#label> "Ivan Kowalski" .
+<http://example.org/ivan> <http://xmlns.com/foaf/0.1/name> "Ivan Kowalski" .
+<http://example.org/jade> <http://example.org/knows> <http://example.org/erin> .
+<http://example.org/jade> <http://example.org/worksOn> <http://example.org/borealis> .
+<http://example.org/jade> <http://example.org/worksOn> <http://example.org/cinder> .
+<http://example.org/jade> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Manager> .
+<http://example.org/jade> <http://www.w3.org/2000/01/rdf-schema#label> "Jade Thompson" .
+<http://example.org/jade> <http://xmlns.com/foaf/0.1/name> "Jade Thompson" .
+<http://example.org/knows> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#SymmetricProperty> .
+<http://example.org/staffedBy> <http://www.w3.org/2002/07/owl#inverseOf> <http://example.org/worksOn> .
+<http://example.org/worksOn> <http://www.w3.org/2000/01/rdf-schema#domain> <http://xmlns.com/foaf/0.1/Person> .
+<http://example.org/worksOn> <http://www.w3.org/2000/01/rdf-schema#range> <http://example.org/Project> .
+<http://xmlns.com/foaf/0.1/Agent> <http://www.w3.org/2000/01/rdf-schema#label> "Agent" .
+<http://xmlns.com/foaf/0.1/Person> <http://www.w3.org/2000/01/rdf-schema#label> "Person" .
+<http://xmlns.com/foaf/0.1/Person> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <http://xmlns.com/foaf/0.1/Agent> .

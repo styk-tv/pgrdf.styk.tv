@@ -5,6 +5,7 @@ import VacuousPass      from './components/VacuousPass.vue'
 import MaterializerDiff from './components/MaterializerDiff.vue'
 import TypedRefusal     from './components/TypedRefusal.vue'
 import DomainRange      from './components/DomainRange.vue'
+import RunHere          from './components/RunHere.vue'
 
 export default {
   extends: DefaultTheme,
@@ -15,5 +16,6 @@ export default {
     app.component('MaterializerDiff', MaterializerDiff)
     app.component('TypedRefusal', TypedRefusal)
     app.component('DomainRange', DomainRange)
+    app.component('RunHere', RunHere)
   },
 }

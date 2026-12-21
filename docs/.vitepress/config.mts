@@ -6,6 +6,15 @@ const SITE_NAME = 'pgRDF'
 const SITE_DESC = 'PostgreSQL 18 extension for RDF, SPARQL, SHACL and OWL 2 RL reasoning — written in Rust. Load RDF, query and update it with SPARQL, reason over it, validate it, lock and fingerprint graphs. All inside Postgres.'
 
 export default withMermaid(defineConfig({
+  // ontosys ships WebAssembly and runs in a Worker. es2022 for the package's
+  // top-level await, format es so the Worker can import it, and no inlining so
+  // the .wasm stays a file on this origin rather than a data: URL.
+  vite: {
+    worker: { format: 'es' },
+    build: { target: 'es2022', assetsInlineLimit: 0 },
+    optimizeDeps: { exclude: ['ontosys'] },
+  },
+
   title: SITE_NAME,
   titleTemplate: ':title — pgRDF',
   description: SITE_DESC,
@@ -137,6 +146,7 @@ export default withMermaid(defineConfig({
             { text: 'The pass that means nothing',link: '/mechanics/empty-pass' },
             { text: 'Facts you did not write',    link: '/mechanics/what-reasoning-added' },
             { text: 'Failure as a routing decision', link: '/mechanics/typed-refusal' },
+            { text: 'Run a query here',          link: '/mechanics/run-a-query-here' },
           ],
         },
       ],
