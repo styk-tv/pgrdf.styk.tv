@@ -11,6 +11,7 @@ import ErrorTriage      from './components/ErrorTriage.vue'
 import ClosureRounds    from './components/ClosureRounds.vue'
 import SparqlToSql      from './components/SparqlToSql.vue'
 import TwoTables        from './components/TwoTables.vue'
+import DigestProof      from './components/DigestProof.vue'
 
 export default {
   extends: DefaultTheme,
@@ -27,5 +28,6 @@ export default {
     app.component('ClosureRounds', ClosureRounds)
     app.component('SparqlToSql', SparqlToSql)
     app.component('TwoTables', TwoTables)
+    app.component('DigestProof', DigestProof)
   },
 }

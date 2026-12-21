@@ -17,6 +17,9 @@ Everything here is read off pgRDF's own source and schema — the same files you
 <li class="card"><a href="/lld/partitions-are-graphs"><span class="card-k">What is a graph, physically?</span><span class="card-t">A graph is a partition</span><span class="card-n">and a unique index makes it a set</span></a></li>
 <li class="card"><a href="/lld/one-boolean-apart"><span class="card-k">Where do derived triples live?</span><span class="card-t">One boolean apart</span><span class="card-n">asserted and inferred, same table</span></a></li>
 <li class="card"><a href="/lld/the-staged-loader"><span class="card-k">How does a bulk load work?</span><span class="card-t">Four phases, four backends</span><span class="card-n">because one function cannot commit twice</span></a></li>
+<li class="card"><a href="/lld/what-a-digest-proves"><span class="card-k">Is this the same graph?</span><span class="card-t">What a digest proves</span><span class="card-n">bytes answer a different question</span></a></li>
+<li class="card"><a href="/lld/counting-without-waiting"><span class="card-k">How many triples?</span><span class="card-t">Counting without waiting</span><span class="card-n">inserts, not updates</span></a></li>
+<li class="card"><a href="/lld/the-stable-surface"><span class="card-k">What can this engine do?</span><span class="card-t">The stable surface</span><span class="card-n">ask it, do not probe it</span></a></li>
 </ul>
 
 ## How to read this section {#reading}
