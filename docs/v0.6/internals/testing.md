@@ -108,7 +108,7 @@ is recorded as a known divergence rather than a failure.
 (`<name>.ttl`) and a hand-derived `<name>.expected.json`. The fixtures
 are checked in, so the harness never fetches anything.
 
-- `just test-shacl-manifest`: the Core gate, **25 of 25 passing**. It
+- `just test-shacl-manifest`: the Core gate, **98 of 98 passing**. It
   compares `conforms` rather than violation counts, because the
   read-back relabels blank nodes and can shift a count without changing
   the verdict.

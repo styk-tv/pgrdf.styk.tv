@@ -117,7 +117,7 @@ SELECT pgrdf.version(), pgrdf.build_id(),
 ```
  version | build_id | extversion
 ---------+----------+------------
- 0.6.34  | v0.6.34  | 0.6.34
+ 0.6.44  | v0.6.44  | 0.6.44
 ```
 
 On an official release all three agree: `build_id()` shows the release

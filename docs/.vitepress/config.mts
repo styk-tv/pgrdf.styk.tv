@@ -66,7 +66,7 @@ export default withMermaid(defineConfig({
           'codeRepository': 'https://github.com/styk-tv/pgRDF',
           'license': 'https://opensource.org/license/mit',
           'programmingLanguage': 'Rust',
-          'softwareVersion': '0.6.34',
+          'softwareVersion': '0.6.44',
           'softwareRequirements': 'PostgreSQL 18',
           'author': { '@type': 'Person', 'name': 'Peter Styk', 'email': 'peter@styk.tv' },
           'sameAs': [

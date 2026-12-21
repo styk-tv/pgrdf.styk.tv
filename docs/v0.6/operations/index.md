@@ -41,7 +41,7 @@ SELECT pgrdf.version(), pgrdf.build_id(),
 ```
  version | build_id | extversion | shmem_ready
 ---------+----------+------------+-------------
- 0.6.34  | v0.6.34  | 0.6.34     | true
+ 0.6.44  | v0.6.44  | 0.6.44     | true
 ```
 
 The three version values should agree. `shmem_ready` is `true` when the

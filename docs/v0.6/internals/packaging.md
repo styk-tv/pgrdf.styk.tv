@@ -131,13 +131,13 @@ can be verified offline, use `export_graph` and `graph_manifest`; see
 ```sql
 SELECT pgrdf.version(), pgrdf.build_id(),
        (SELECT extversion FROM pg_extension WHERE extname = 'pgrdf');
---  0.6.34 | v0.6.34 | 0.6.34
+--  0.6.44 | v0.6.44 | 0.6.44
 ```
 
 - `version()` is the version the library was compiled as.
 - `build_id()` identifies the build. A release build reports its tag;
   a local build reports `git describe` output such as
-  `v0.6.34-2-gab92a33-dirty`; `unknown` means no id was supplied.
+  `v0.6.44-2-gab92a33-dirty`; `unknown` means no id was supplied.
 - `extversion` is the installed SQL version; it matches `version()`
   once `ALTER EXTENSION … UPDATE` has run.
 

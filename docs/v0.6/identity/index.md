@@ -98,7 +98,7 @@ JSON document:
   "graph_id": 1,
   "iri": "http://example.org/people",
   "captured_at": "2026-09-10 08:07:19.478543+00",
-  "engine": { "version": "0.6.34", "build_id": "v0.6.34", "extversion": "0.6.34" },
+  "engine": { "version": "0.6.44", "build_id": "v0.6.44", "extversion": "0.6.44" },
   "counts": { "asserted": 14, "inferred": 8 },
   "digests": {
     "bytes":     { "value": "c8500c48…", "method": "sha256-of-canonical-ntriples" },

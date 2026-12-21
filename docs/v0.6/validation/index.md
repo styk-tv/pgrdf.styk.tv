@@ -1,6 +1,6 @@
 ---
 title: Validation (SHACL)
-description: pgrdf.validate checks a data graph against a SHACL shapes graph and returns a JSONB validation report. Covers SHACL Core (W3C SHACL Core suite 25/25) and SHACL-SPARQL constraints, with strict checks against vacuous passes.
+description: pgrdf.validate checks a data graph against a SHACL shapes graph and returns a JSONB validation report. Covers SHACL Core (W3C SHACL Core suite, 98 of 98) and SHACL-SPARQL constraints, with strict checks against vacuous passes.
 ---
 
 # <span class="material-symbols-outlined icon-blue">verified</span>Validation (SHACL)
@@ -43,7 +43,7 @@ from scratch.
 
 | `mode` | Evaluates | Use it for |
 |---|---|---|
-| `'native'` (default) | SHACL Core | Shapes graphs that use SHACL Core only. Conformant with the W3C SHACL Core test suite (25/25). |
+| `'native'` (default) | SHACL Core | Shapes graphs that use SHACL Core only. Conformant with the W3C SHACL Core test suite (98 of 98). |
 | `'pgrdf'` | SHACL Core **and** SHACL-SPARQL (`sh:sparql` with `sh:select`) | Shapes graphs that include SPARQL-based constraints. See [SHACL-SPARQL](/v0.6/validation/shacl-sparql). |
 | `'sparql'` | An alternative engine that does not evaluate `sh:sparql` | Not recommended. |
 

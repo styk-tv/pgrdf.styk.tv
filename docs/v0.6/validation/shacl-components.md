@@ -7,7 +7,7 @@ description: The SHACL Core targets, constraint components and property paths pg
 
 > The targets, constraints and paths `pgrdf.validate` evaluates in the
 > default `'native'` mode, which is conformant with the W3C SHACL Core
-> test suite (25/25). `'pgrdf'` mode evaluates SHACL Core as well.
+> test suite (98 of 98). `'pgrdf'` mode evaluates SHACL Core as well.
 
 ## Targets: which nodes to validate
 

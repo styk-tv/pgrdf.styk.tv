@@ -35,7 +35,7 @@ No image build: copy the files into a stock `postgres:18` container
 before its first start.
 
 ```sh
-VER=0.6.34
+VER=0.6.44
 ARCH=$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
 curl -fsSL https://github.com/styk-tv/pgRDF/releases/download/v$VER/pgrdf-$VER-pg18-glibc-$ARCH.tar.gz | tar -xz
 
@@ -60,17 +60,17 @@ Each [release](https://github.com/styk-tv/pgRDF/releases) has one
 archive per CPU architecture, plus checksums:
 
 ```
-pgrdf-0.6.34-pg18-glibc-amd64.tar.gz
-pgrdf-0.6.34-pg18-glibc-arm64.tar.gz
+pgrdf-0.6.44-pg18-glibc-amd64.tar.gz
+pgrdf-0.6.44-pg18-glibc-arm64.tar.gz
 SHA256SUMS
 ```
 
 ```
-pgrdf-0.6.34-pg18-glibc-amd64/
+pgrdf-0.6.44-pg18-glibc-amd64/
 ├── lib/pgrdf.so
 └── share/extension/
     ├── pgrdf.control
-    ├── pgrdf--0.6.34.sql
+    ├── pgrdf--0.6.44.sql
     └── pgrdf--<old>--<new>.sql     (upgrade scripts)
 ```
 
@@ -81,7 +81,7 @@ The current version is always listed in
 
 ```dockerfile
 FROM postgres:18
-ARG PGRDF_VERSION=0.6.34
+ARG PGRDF_VERSION=0.6.44
 ARG TARGETARCH
 ADD https://github.com/styk-tv/pgRDF/releases/download/v${PGRDF_VERSION}/pgrdf-${PGRDF_VERSION}-pg18-glibc-${TARGETARCH}.tar.gz /tmp/pgrdf.tar.gz
 RUN tar -xzf /tmp/pgrdf.tar.gz -C /tmp \
@@ -103,7 +103,7 @@ arm64. To create the extension on first start, add a script to
 ## An existing PostgreSQL server
 
 ```sh
-VER=0.6.34
+VER=0.6.44
 ARCH=amd64                       # or arm64
 curl -fLO https://github.com/styk-tv/pgRDF/releases/download/v$VER/pgrdf-$VER-pg18-glibc-$ARCH.tar.gz
 curl -fLO https://github.com/styk-tv/pgRDF/releases/download/v$VER/SHA256SUMS
@@ -157,10 +157,10 @@ build-provenance attestation:
 
 ```sh
 # check where it came from (GitHub CLI)
-gh attestation verify oci://ghcr.io/styk-tv/pgrdf-bundle:0.6.34 --repo styk-tv/pgRDF
+gh attestation verify oci://ghcr.io/styk-tv/pgrdf-bundle:0.6.44 --repo styk-tv/pgRDF
 
 # fetch the files for your architecture (oras CLI) — no login needed
-oras pull ghcr.io/styk-tv/pgrdf-bundle:0.6.34-pg18-amd64      # or -arm64
+oras pull ghcr.io/styk-tv/pgrdf-bundle:0.6.44-pg18-amd64      # or -arm64
 ```
 
 A successful verification means:
@@ -187,7 +187,7 @@ SELECT pgrdf.version(), pgrdf.build_id(),
        (SELECT extversion FROM pg_extension WHERE extname = 'pgrdf');
 --  version | build_id | extversion
 -- ---------+----------+------------
---  0.6.34  | v0.6.34  | 0.6.34
+--  0.6.44  | v0.6.44  | 0.6.44
 
 SELECT pgrdf.stats() -> 'shmem_ready';   -- true when shared_preload_libraries is set
 ```

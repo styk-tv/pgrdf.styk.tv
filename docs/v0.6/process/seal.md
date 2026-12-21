@@ -112,7 +112,7 @@ SELECT pgrdf.graph_manifest(pgrdf.graph_id('http://example.org/products'));
   "graph_id": 1,
   "iri": "http://example.org/products",
   "captured_at": "2026-09-10 08:57:39.35664+00",
-  "engine": { "version": "0.6.34", "build_id": "v0.6.34", "extversion": "0.6.34" },
+  "engine": { "version": "0.6.44", "build_id": "v0.6.44", "extversion": "0.6.44" },
   "counts": { "asserted": 4, "inferred": 0 },
   "digests": {
     "bytes":     { "value": "b397118cdba33a34831c8f376308f78a38a0b6336e206f3e60e09494d9b5d2de", "method": "sha256-of-canonical-ntriples" },

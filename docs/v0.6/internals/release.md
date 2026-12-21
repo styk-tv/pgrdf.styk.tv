@@ -122,7 +122,7 @@ hop of the chain.
 ## Verifying a release
 
 ```sh
-VER=0.6.34
+VER=0.6.44
 ARCH=amd64
 curl -fsSLO https://github.com/styk-tv/pgRDF/releases/download/v$VER/pgrdf-$VER-pg18-glibc-$ARCH.tar.gz
 curl -fsSLO https://github.com/styk-tv/pgRDF/releases/download/v$VER/SHA256SUMS
@@ -139,5 +139,5 @@ After installing, the identity triple confirms which build is running:
 ```sql
 SELECT pgrdf.version(), pgrdf.build_id(),
        (SELECT extversion FROM pg_extension WHERE extname = 'pgrdf');
---  0.6.34 | v0.6.34 | 0.6.34
+--  0.6.44 | v0.6.44 | 0.6.44
 ```

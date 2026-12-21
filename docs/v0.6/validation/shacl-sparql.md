@@ -164,7 +164,7 @@ the wrapper, the same run reports only `ben` and `cat`.
 
 | `mode` | Evaluates | Use it for |
 |---|---|---|
-| `'native'` (default) | SHACL Core | Shapes graphs without SPARQL constraints. W3C SHACL Core suite 25/25. |
+| `'native'` (default) | SHACL Core | Shapes graphs without SPARQL constraints. W3C SHACL Core suite, 98 of 98. |
 | `'pgrdf'` | SHACL Core and node-shape `sh:sparql` / `sh:select` | Shapes graphs with SPARQL-based constraints. |
 | `'sparql'` | An alternative engine; does **not** evaluate `sh:sparql` | Not recommended. |
 

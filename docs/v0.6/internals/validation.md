@@ -198,7 +198,7 @@ not assumed, by the capability harness below.
 - **W3C SHACL Core suite**
   ([`tests/w3c-shacl/`](https://github.com/styk-tv/pgRDF/tree/main/tests/w3c-shacl)).
   A vendored, hermetic subset of the W3C `data-shapes` Core tests,
-  run by `just test-shacl-manifest`: **25 of 25 pass**. The gate
+  run by `just test-shacl-manifest`: **98 of 98 pass**. The gate
   compares `conforms`, not the number of results, because the
   read-back relabels blank nodes and can shift a violation count by one
   without changing the verdict. Each fixture keeps the unmodified W3C

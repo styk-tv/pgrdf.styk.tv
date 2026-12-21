@@ -29,7 +29,7 @@ flowchart LR
 | **[1 · Storage](/v0.6/storage/)** | RDF in dictionary-encoded PostgreSQL tables, one partition per named graph. Load Turtle, TriG or N-Quads from a string or a file on the server. The [staged loader](/v0.6/storage/staged-loader) loads large N-Triples dumps in parallel. | `add_graph`, `parse_turtle`, `parse_trig`, `parse_nquads`, `load_turtle`, `load_turtle_staged_run` |
 | **[2 · Query](/v0.6/query/)** | SPARQL 1.1 SELECT, ASK, CONSTRUCT, DESCRIBE and UPDATE: joins, `FILTER`, `OPTIONAL`, `UNION`, `MINUS`, `VALUES`, `BIND`, subqueries, aggregates, `ORDER BY`, `GRAPH`, property paths. Results are JSONB rows you can [join with SQL](/v0.6/operations/sql-composition). Some constructs are [not supported](/v0.6/query/#not-supported). | `sparql`, `construct`, `describe` |
 | **[3 · Reasoning](/v0.6/inference/)** | OWL 2 RL or RDFS forward chaining. Inferred triples are stored beside the asserted ones, visible to queries and validation, and replaced on each run. | `materialize` |
-| **[4 · Validation](/v0.6/validation/)** | SHACL Core (the W3C Core test suite passes 25/25), plus SHACL-SPARQL constraints in `'pgrdf'` mode. The report is JSONB you can store, query, or use to gate a load. | `validate` |
+| **[4 · Validation](/v0.6/validation/)** | SHACL Core (all 98 W3C Core tests pass, in all three validation modes), plus SHACL-SPARQL constraints in `'pgrdf'` mode. The report is JSONB you can store, query, or use to gate a load. | `validate` |
 
 ## One workflow, all four
 

@@ -149,12 +149,12 @@ SELECT pgrdf.version(),
        (SELECT extversion FROM pg_extension WHERE extname = 'pgrdf');
 --  version | build_id | extversion
 -- ---------+----------+------------
---  0.6.34  | v0.6.34  | 0.6.34
+--  0.6.44  | v0.6.44  | 0.6.44
 ```
 
 - `version()`: the release the loaded library belongs to.
 - `build_id()`: which build of it. Official releases show the tag
-  (`v0.6.34`). A build from a modified source tree shows a git hash,
+  (`v0.6.44`). A build from a modified source tree shows a git hash,
   often ending in `-dirty`.
 - `extversion`: the SQL objects installed in this database. If it's
   behind `version()`, run `ALTER EXTENSION pgrdf UPDATE`.
