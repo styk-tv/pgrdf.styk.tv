@@ -20,6 +20,13 @@ A shape is inert. It describes a condition, and until something hands it nodes i
 
 The first column is the only one most people ever use. The last column is why it is the dangerous one.
 
+Here are all four over one graph, before and after a round of reasoning.
+
+<WatchItTarget />
+
+Three of them returned the same nodes both times. One went from selecting a
+single node to selecting every node in the graph, and nobody edited it.
+
 ## Why targetClass behaves differently {#class}
 
 `sh:targetNode ex:alice` selects alice. There is nothing to work out; the node was named.
@@ -38,11 +45,45 @@ That now reads as a deliberate decision rather than an oversight. The other thre
 
 The cost is that an empty `sh:targetObjectsOf` passes quietly. The benefit is that the warning means something when it fires.
 
+### What that looks like in a real run {#real-run}
+
+It is worth seeing, because the summary line reads like a contradiction until
+you know what the number counts. Running the graph above against two shapes —
+one `sh:targetNode`, one `sh:targetObjectsOf`, no class target anywhere:
+
+```
+VALIDATE      VIOLATIONS
+focus         0 focus nodes · 0 target classes
+note          3 result(s) — each names the failing path
+```
+
+Zero focus nodes, three results. Both are correct. The engine selected and
+judged three nodes — Alice by name, Apollo and Zenith as objects of
+`ex:worksOn` — and found a violation on each. The count beside them is not
+*how many nodes were judged*; it is **how many nodes the class targets would
+select**, and there were no class targets.
+
+The accompanying field says so outright:
+
+```json
+{ "focus_node_count": 0, "target_classes": 0, "other_target_kinds": 2 }
+```
+
+`other_target_kinds: 2` is the flag that stops the vacuity guard firing. A zero
+here with that flag set means *this question does not apply to this run* — not
+*nothing happened*.
+
 ## A rule of thumb {#rule}
 
 Use `sh:targetClass` when you mean *everything of this kind, including things that turn out to be of this kind*. Use the others when you mean *these, specifically*.
 
 If you reach for `sh:targetNode` to make validation predictable, you have not made it safer — you have opted out of the thing that makes an ontology worth having.
+
+The step-six moment in the figure is the whole argument for the other
+direction. Alice and Bob were never typed `foaf:Person` by anyone. A round of
+closure worked it out from one line of vocabulary, and a shape that had been
+ignoring them began judging them — which is either exactly what you wanted, or
+the reason [the order is enforced](/mechanics/validate-after-reasoning).
 
 ---
 

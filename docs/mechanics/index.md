@@ -37,7 +37,7 @@ outline: [2, 2]
 <li class="card"><a href="/mechanics/strict-mode"><span class="card-k">Does anything catch this?</span><span class="card-t">The engine refuses to answer meaninglessly</span><span class="card-n">what it does and does not catch</span></a></li>
 <li class="card"><a href="/mechanics/vacuous-verdict"><span class="card-k">Can a layer above do better?</span><span class="card-t">A verdict for the empty case</span><span class="card-n">and where its count stops</span></a></li>
 <li class="card"><a href="/mechanics/nothing-rests-on-nothing"><span class="card-k">What stops it counting?</span><span class="card-t">Nothing rests on nothing</span><span class="card-n">the next step refuses</span></a></li>
-<li class="card"><a href="/mechanics/shape-targets"><span class="card-k">How does a shape find work?</span><span class="card-t">The four ways a shape finds work</span><span class="card-n">only one needs reasoning</span></a></li>
+<li class="card"><a href="/mechanics/shape-targets"><span class="card-k">How does a shape find work?</span><span class="card-t">The four ways a shape finds work</span><span class="card-n">one of four moves</span></a></li>
 </ul>
 
 ## What reasoning is for {#reasoning}
