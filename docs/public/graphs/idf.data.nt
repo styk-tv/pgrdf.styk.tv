@@ -1,0 +1,9 @@
+<http://example.org/a1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Person> .
+<http://example.org/a1> <http://example.org/email> "a.smith@example.org" .
+<http://example.org/a1> <http://example.org/name> "A. Smith" .
+<http://example.org/a1> <http://example.org/role> <http://example.org/approver> .
+<http://example.org/a2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/Person> .
+<http://example.org/a2> <http://example.org/email> "a.smith@example.org" .
+<http://example.org/a2> <http://example.org/name> "Alice Smith" .
+<http://example.org/a2> <http://example.org/role> <http://example.org/auditor> .
+<http://example.org/email> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#InverseFunctionalProperty> .

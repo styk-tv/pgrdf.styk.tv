@@ -34,6 +34,7 @@ import WatchItWarn      from './components/WatchItWarn.vue'
 import WatchItOff       from './components/WatchItOff.vue'
 import WatchItType      from './components/WatchItType.vue'
 import WatchItPlan      from './components/WatchItPlan.vue'
+import WatchItMerge     from './components/WatchItMerge.vue'
 
 export default {
   extends: DefaultTheme,
@@ -77,5 +78,6 @@ export default {
     app.component('WatchItOff', WatchItOff)
     app.component('WatchItType', WatchItType)
     app.component('WatchItPlan', WatchItPlan)
+    app.component('WatchItMerge', WatchItMerge)
   },
 }
