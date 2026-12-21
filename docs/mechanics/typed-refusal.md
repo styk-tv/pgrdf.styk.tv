@@ -41,7 +41,7 @@ Because the alternative is parsing prose.
 
 A system that renders a failure into a human sentence and expects the next stage to recover its meaning has thrown away structure it already had, and every downstream consumer pays for it with a regular expression that breaks on the next wording change. A typed result needs none of that: group by the component, route by the component, alert on the kinds that matter and absorb the rest.
 
-The same discipline runs through the engine itself. A budget about to be exceeded refuses with a code and a cure rather than quietly returning a worse answer. That contract holds on the paths that carry it today and is being pushed outward through the rest of the surface one call site at a time. <span class="tag gated">gated</span>
+The same discipline runs through the engine itself. A budget about to be exceeded refuses by name, with a cure, rather than quietly returning a worse answer — and a refusal that comes from the database carries an SQLSTATE besides. That contract holds on the paths that carry it today and is being pushed outward through the rest of the surface one call site at a time. <span class="tag gated">gated</span>
 
 ## What this means for an agent {#agents}
 

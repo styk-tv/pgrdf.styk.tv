@@ -77,13 +77,37 @@ On a read-only door all three still run, in their read form.
 
 Every result carries two blocks: plain text for a person, and a JSON document for an agent. Neither is a rendering of the other.
 
-A refusal is not a fault, and **a fault is never a judgment**. There are two kinds of refusal, and they come from different places:
+First, a refusal is not a fault. **A fault means something broke, and it says nothing about your data or your request.** A refusal is a judgment: nothing you asked for happened, and here is the next move.
 
-**Policy refusals** happen before the tool runs. A write on a read-only door is refused by naming the posture and the cure. There is no SQLSTATE, because the engine was never reached.
+There are two kinds of refusal. The line between them is not *what* was asked — both kinds include asking for the wrong thing — but **who declined**, and therefore what you dispatch on.
 
-**Engine refusals** come from pgRDF itself and carry an SQLSTATE with a cure — `55P03` for a locked graph, `22023` for an unknown reasoning profile, `54000` for an answer that was truncated when completeness was required.
+| | who declined | what it carries | dispatch on |
+|---|---|---|---|
+| **Policy refusal** | the console, by one of its own rules, before or around the engine | a policy name and a cure — the next move, in words | the policy name |
+| **Engine refusal** | the database itself | an SQLSTATE and a cure | the code |
 
-The distinction matters to anything automating against this. A policy refusal means *you are not allowed to do that here*; an engine refusal means *the database declined, and here is the code to dispatch on*. Routing them identically throws away the difference between asking in the wrong place and asking for the wrong thing.
+Both are typed. Both carry a cure. Both mean nothing happened.
+
+### What the console declines {#policy}
+
+| Kind | Raised by | The cure it hands back |
+|---|---|---|
+| **arguments** | an invalid or missing argument · an unknown graph · a SPARQL `UPDATE` sent to `pgrdf_query` | supply the argument; use `pgrdf_update` |
+| **order** | validating before materializing · a materialization the engine reports as stale | `import → materialize → validate → checkpoint`; materialize again |
+| **limits** | the call budget · the size of a source or an inline body · the engine's memory bound | narrow the query |
+| **state** | busy · cancelled | wait, or re-issue |
+| **admission** | a source whose `sha256` does not match the digest it was signed off with | the source is not the one that was approved |
+| **posture** | a write on a read-only door · `/mcp` switched off · a host not allowed | the posture, and what would permit it |
+
+The **order** row is the one worth sitting with. The lifecycle is not a convention the documentation recommends — it is enforced, and asking out of turn is refused with the correct order as the cure. That is the same fact [the pass that means nothing](/mechanics/empty-pass) demonstrates, arriving as a refusal instead of a misleading green tick.
+
+### What the database declines {#engine}
+
+`55P03` a locked graph · `22023` an unknown reasoning profile · `54000` a short answer refused because `complete=true` was asked for.
+
+### Why keep them apart {#apart}
+
+Routing both kinds identically loses which side said no — and so where the cure lives. A policy refusal is answered by changing the call, its order, or the door you are calling through. An engine refusal is answered by changing the state of the database. An agent that cannot tell them apart will retry the one that needs a different request, and rewrite the request that needed a different database.
 
 <p class="go"><a href="/mechanics/typed-refusal">Why a typed refusal is a routing decision →</a></p>
 
