@@ -55,7 +55,34 @@ What strict mode cannot catch is the case in the figure above. There, the shapes
 
 Which is the whole argument for running the two steps in order. A declared target that matches zero nodes is indistinguishable from a satisfied one if you read only the boolean — so the defence is not a stricter validator, it is materializing first and then reading coverage.
 
-<p class="go"><a href="/console/mcp-tools#refusals">How a refusal says which side declined →</a></p>
+## A layer above can refuse to let it count {#vacuous-verdict}
+
+::: warning WHICH LAYER YOU ARE ON
+Everything above is the extension, and is what you get from psql. What follows is the **pgRDF console**, a separate program that calls the same engine. Validating from SQL you will never see the verdict described here. <span class="tag gated">console v0.5.0 — release pending</span>
+:::
+
+The console's `pgrdf_validate` does not take the engine's boolean as the last word. It runs **its own count** — the distinct subjects in the data graph whose `rdf:type` is a class that some shape names with `sh:targetClass` — and returns that alongside the verdict. It is the coverage number from the table above, computed rather than left to the reader.
+
+When the engine says conforms, **and** that count is zero, **and** the shapes graph declares no other kind of target at all, the console calls the run **VACUOUS** rather than passing. It attaches a warning in those words: conforms, with zero focus nodes, so nothing was checked.
+
+And then it does the thing that makes this more than a label:
+
+::: tip THE RUN DOES NOT ADVANCE
+A VACUOUS run is **not** advanced to validated, so `checkpoint` cannot follow it. Only a real pass moves a graph forward. The lifecycle refuses to build on an empty verdict, which means a vacuous pass cannot be laundered into a frozen, signed-off graph by a pipeline that only read the boolean.
+:::
+
+So in the console the two defences sit either side of the problem. The ordering refusal stops a premature validation before it happens; `pgrdf_validate` names it VACUOUS, for `sh:targetClass` targets, if it happens anyway.
+
+### Where that check stops {#vacuous-limits}
+
+It is worth knowing what the count does not see, because a guard you trust further than it reaches is worse than none.
+
+- **Only `sh:targetClass` is counted.** If the shapes graph declares *any* `sh:targetNode`, `sh:targetSubjectsOf` or `sh:targetObjectsOf`, VACUOUS is never reported — even when those targets match nothing. The check errs deliberately towards not crying vacuous.
+- **Implicit class targets** — a shape that is itself a class — are not counted either.
+
+Neither limit makes the guard dishonest; both make it narrower than its name suggests. The habit at the top of this page is still the one that generalises: read coverage, then read the verdict.
+
+<p class="go"><a href="/console/mcp-tools#refusals">How a refusal says which side declined →</a> · <a href="/console/mcp-tools#writes">pgrdf_validate in the tool list →</a></p>
 
 ## Why this is a reasoning problem, not a SHACL problem {#alignment}
 
