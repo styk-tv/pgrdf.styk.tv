@@ -18,7 +18,10 @@ outline: [2, 2]
 
 It does three things: it throws the switch that turns `/mcp` on and off while
 the console is running, it hands you the URL and a ready-made registration
-line, and it lists who has called.
+line, and it lists who has called. The head states which way the switch is
+set rather than repeating a count that is already below it — [a finding this
+site raised and the console
+fixed](/review/where-it-asks-a-lot#agents).
 
 <p class="behind"><span class="behind-k">pgRDF behind it</span> <a href="/console/by-capability#mcp">pgRDF's tools over MCP</a> — <code>MCP: pgrdf_status, pgrdf_graphs, pgrdf_query, pgrdf_shapes, pgrdf_explain …</code></p>
 
@@ -29,8 +32,9 @@ nothing in the protocol carries an identity from one call to the next. If the
 console wants to be able to answer *who has been here*, it has to keep that
 answer itself.
 
-So it does, in memory: up to 256 agents, emptied by a restart, with a count of
-how many were active in the last five minutes. That is deliberately a weak
+So it does, in memory: up to 256 agents, emptied by a restart. Two numbers,
+under two labels, each carrying its own scope: **seen since the console
+started**, and **agents active in the last five minutes**. That is deliberately a weak
 promise. It is **an observation of current traffic, not an account system** —
 there is nothing to administer, nothing to revoke, and nothing that survives
 the process.

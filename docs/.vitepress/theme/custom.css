@@ -371,3 +371,13 @@ html.dark .shot .dark-only{display:block}
 .VPNavBarTitle .wm b{font-weight:750;color:var(--pg-fg)}
 .VPNavBarTitle .wm{font-weight:750;color:var(--pg-accent)}
 .VPNavBarTitle .title .logo{height:23px;width:23px;margin-right:7px}
+
+/* ── a finding that has since been fixed ───────────────────────────────────
+   Kept beside the finding rather than replacing it: the review is a record of
+   what was found, and a page that silently edits itself when something is
+   repaired is a page you cannot cite. */
+.fixed{font-size:13.5px;line-height:1.6;color:var(--pg-body);margin:14px 0 0;
+  border-left:2px solid var(--pg-shipped);padding:3px 0 3px 12px}
+.fixed-k{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--pg-shipped);font-weight:650;margin-right:7px}
+.fixed code{font-size:.9em}
