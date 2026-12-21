@@ -171,6 +171,7 @@ export default withMermaid(defineConfig({
             { text: 'The engine refuses',            link: '/mechanics/strict-mode' },
             { text: 'A verdict for the empty case',  link: '/mechanics/vacuous-verdict' },
             { text: 'A warning is not a warning',    link: '/mechanics/a-warning-is-not-a-warning' },
+            { text: 'The shape that was off',        link: '/mechanics/the-shape-that-was-off' },
             { text: 'What the count counts',         link: '/mechanics/what-the-count-sees' },
             { text: 'Nothing rests on nothing',      link: '/mechanics/nothing-rests-on-nothing' },
             { text: 'How a shape finds work',        link: '/mechanics/shape-targets' },

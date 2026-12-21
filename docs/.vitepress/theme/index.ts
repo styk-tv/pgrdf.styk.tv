@@ -31,6 +31,7 @@ import WhereTheTimeGoes from './components/WhereTheTimeGoes.vue'
 import WatchItClose     from './components/WatchItClose.vue'
 import WatchItList      from './components/WatchItList.vue'
 import WatchItWarn      from './components/WatchItWarn.vue'
+import WatchItOff       from './components/WatchItOff.vue'
 
 export default {
   extends: DefaultTheme,
@@ -71,5 +72,6 @@ export default {
     app.component('WatchItClose', WatchItClose)
     app.component('WatchItList', WatchItList)
     app.component('WatchItWarn', WatchItWarn)
+    app.component('WatchItOff', WatchItOff)
   },
 }
