@@ -32,7 +32,7 @@ This is the mechanism behind [the pass that means nothing](/mechanics/empty-pass
 
 ## Why the vacuous guard only counts one of them {#guard}
 
-The console's [VACUOUS verdict](/mechanics/vacuous-verdict) counts `sh:targetClass` targets and nothing else, and declines to report vacuity at all if any other kind is present.
+The console's [VACUOUS verdict](/mechanics/vacuous-verdict) counts `sh:targetClass`, and a shape that is itself both an `rdfs:Class` and a `sh:NodeShape`. It declines to report vacuity at all if any other kind of target is present. [Exactly what it sees →](/mechanics/what-the-count-sees)
 
 That now reads as a deliberate decision rather than an oversight. The other three select from triples that are either there or not — if they match nothing, that is a fact about your data rather than a fact about whether you remembered to reason. Counting them would produce a vacuity warning for shapes that are working exactly as intended.
 

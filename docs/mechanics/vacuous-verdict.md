@@ -31,16 +31,12 @@ Note what did *not* happen: the engine's `conforms: true` is passed through verb
 
 ## Where the count stops {#limits}
 
-Two limits, and they are the reason this page exists rather than a sentence elsewhere.
+The count sees classes named by `sh:targetClass`, and a shape that is itself both an `rdfs:Class` and a `sh:NodeShape`. It does **not** count `sh:targetNode`, `sh:targetSubjectsOf` or `sh:targetObjectsOf` — and if the shapes graph declares any of those, VACUOUS is not reported at all, even when they match nothing.
 
-**Only `sh:targetClass` is counted.** If the shapes graph declares *any* `sh:targetNode`, `sh:targetSubjectsOf` or `sh:targetObjectsOf`, VACUOUS is never reported — even when those targets match nothing. The check errs deliberately towards not crying vacuous.
+That narrowness is deliberate: the check errs towards saying nothing rather than towards crying vacuous. But narrower than its name suggests is exactly where a reader gets hurt, so the reach is worth knowing exactly rather than approximately.
 
-**Implicit class targets** — a shape that is itself a class — are not counted either.
-
-Neither limit makes the guard dishonest. Both make it narrower than its name suggests, and a reader who assumed otherwise would be trusting it exactly where it does not reach. The habit from [the first page](/mechanics/empty-pass) is still the one that generalises: read coverage, then read the verdict.
-
-<p class="go"><a href="/mechanics/shape-targets">The four ways a shape finds work →</a></p>
+<p class="go"><a href="/mechanics/what-the-count-sees">What the count actually counts, measured →</a></p>
 
 ---
 
-<p class="pager"><a href="/mechanics/strict-mode">← What the engine refuses</a> · <a href="/mechanics/">All the mechanics</a> · <a href="/mechanics/nothing-rests-on-nothing">Nothing rests on nothing →</a></p>
+<p class="pager"><a href="/mechanics/strict-mode">← What the engine refuses</a> · <a href="/mechanics/">All the mechanics</a> · <a href="/mechanics/what-the-count-sees">What the count actually counts →</a></p>

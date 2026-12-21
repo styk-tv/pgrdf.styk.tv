@@ -51,7 +51,7 @@ Four of these deserve their detail.
 
 `pgrdf_graph_op`'s `unlock` requires a reason. Unlocking a graph is a thing somebody decided to do, and the engine insists on knowing why.
 
-`pgrdf_validate` is a write because validating records its verdict. The reading is kept, not just returned — and it is the tool that does the most work beyond passing a call through. It refuses out of turn first, then calls the engine with strict checking on, then runs **its own SPARQL count** of the nodes a `sh:targetClass` would select. If the engine says conforms while that count is zero and no other kind of target is declared, the run is reported **VACUOUS** and is *not* advanced to validated — so `pgrdf_checkpoint` cannot follow it. Only a real pass moves a graph forward. [What that guard does and does not see →](/mechanics/empty-pass#vacuous-verdict)
+`pgrdf_validate` is a write because validating records its verdict. The reading is kept, not just returned — and it is the tool that does the most work beyond passing a call through. It refuses out of turn first, then calls the engine with strict checking on, then runs **its own SPARQL count** of the nodes the shapes' class targets would select. If the engine says conforms while that count is zero and no other kind of target is declared, the run is reported **VACUOUS** and is *not* advanced to validated — so `pgrdf_checkpoint` cannot follow it. Only a real pass moves a graph forward. [What that guard does and does not see →](/mechanics/empty-pass#vacuous-verdict)
 
 `pgrdf_materialize` refuses an unknown profile rather than falling back to one it recognises.
 

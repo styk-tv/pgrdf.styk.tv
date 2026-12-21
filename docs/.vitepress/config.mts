@@ -150,6 +150,7 @@ export default withMermaid(defineConfig({
             { text: 'Validate after you reason',     link: '/mechanics/validate-after-reasoning' },
             { text: 'The engine refuses',            link: '/mechanics/strict-mode' },
             { text: 'A verdict for the empty case',  link: '/mechanics/vacuous-verdict' },
+            { text: 'What the count counts',         link: '/mechanics/what-the-count-sees' },
             { text: 'Nothing rests on nothing',      link: '/mechanics/nothing-rests-on-nothing' },
             { text: 'How a shape finds work',        link: '/mechanics/shape-targets' },
           ],
