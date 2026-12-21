@@ -51,6 +51,7 @@ outline: [2, 2]
 
 <ul class="cards">
 <li class="card"><a href="/mechanics/the-loop"><span class="card-k">What stops a bad graph?</span><span class="card-t">The loop, and where it stops</span><span class="card-n">four runs, three refusals</span></a></li>
+<li class="card"><a href="/mechanics/watch-it-carve"><span class="card-k">What did the slice leave behind?</span><span class="card-t">A slice has a rim</span><span class="card-n">nine, thirteen, fourteen</span></a></li>
 <li class="card"><a href="/mechanics/sparql-becomes-sql"><span class="card-k">What runs my query?</span><span class="card-t">Where SPARQL becomes SQL</span><span class="card-n">read the statement first</span></a></li>
 <li class="card"><a href="/mechanics/closure-is-a-fixpoint"><span class="card-k">When is reasoning done?</span><span class="card-t">Closure is a fixpoint</span><span class="card-n">78 → 114 → 124 → 124</span></a></li>
 <li class="card"><a href="/mechanics/refusal-or-fault"><span class="card-k">Is this error about me?</span><span class="card-t">A refusal is not a fault</span><span class="card-n">thirteen codes, one branch</span></a></li>
