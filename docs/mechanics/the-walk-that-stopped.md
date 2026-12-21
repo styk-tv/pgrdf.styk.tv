@@ -78,6 +78,8 @@ The last two steps start ten links in — sixty to go, sixty-four allowed — an
 
 That is the practical shape of the fix: **shorten the walk, or remove it.** After [materialize](/mechanics/watch-it-reason) has run, a `+` or `*` over `rdfs:subClassOf` or `owl:sameAs` reads the inferred triples directly instead of walking the chain — the answer is the same and the query becomes an index lookup, with no depth to exceed. Reasoning does not just add conclusions; it turns a walk into a read.
 
+<p class="go"><a href="/mechanics/one-word-two-thousand-rows">Watch one declaration do exactly that — and see what it costs →</a></p>
+
 ## Measured {#measured}
 
 Seventy links, `ex:n0 … ex:n70`, one predicate, default settings.
