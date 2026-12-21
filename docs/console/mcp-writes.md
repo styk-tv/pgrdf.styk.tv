@@ -95,6 +95,13 @@ target is declared, the run is reported **VACUOUS** — and is *not* advanced to
 validated, so `pgrdf_checkpoint` cannot follow it. Only a real pass moves a
 graph forward.
 
+It does not move one backward either. A VACUOUS run **does not undo an earlier
+`validated`**: a graph that was genuinely judged yesterday stays judged, and
+today's empty run simply fails to add anything. The guard withholds an advance;
+it does not retract a verdict it had no part in. Those are different powers,
+and a guard that quietly held the second one would be a guard that could
+invalidate real work by being pointed at the wrong shapes graph.
+
 [The pass that means nothing](/mechanics/empty-pass) · [and where that guard's count stops](/mechanics/vacuous-verdict)
 
 ## `pgrdf_graph_op` — unlocking requires a reason {#graph-op}

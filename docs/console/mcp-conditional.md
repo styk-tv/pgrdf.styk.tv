@@ -18,9 +18,9 @@ on purpose.
 
 | Tool | Reads | Writes only with |
 |---|---|---|
-| `pgrdf_backup` | export, manifest and verify in one call | `action=restore` |
-| `pgrdf_modules` | what the engine offers | `load=true` |
-| `pgrdf_sync` | what would come across | `import=true` |
+| `pgrdf_backup` | export, manifest and verify, against copies kept outside the database | `action=restore` |
+| `pgrdf_modules` | the index of ontology modules **this console** is configured to load | `load=true` |
+| `pgrdf_sync` | scans folders for `.ttl`, hashes each file, and reports it new, changed or unchanged against what was imported | `import=true` |
 
 The default on all three is the harmless one. That matters more than it sounds:
 a tool whose dangerous mode is the default is a tool that gets called
@@ -29,6 +29,15 @@ things by accident.
 
 On a read-only door all three still run — in their read form. The door does not
 hide them, it constrains what they are allowed to become.
+
+`pgrdf_modules` is worth being exact about, because the name invites a wrong
+reading. It is not a list of capabilities the engine offers. It is an index of
+the ontology modules **the console has been set up to load**, which is a
+property of this deployment and not of pgRDF. Two consoles against the same
+database can answer it differently, and both answers are correct.
+
+`pgrdf_sync` reports locked graphs and then leaves them alone. A lock is the
+engine's, and a file watcher is not a reason to break one.
 
 ### `pgrdf_backup` will not overwrite {#backup}
 
