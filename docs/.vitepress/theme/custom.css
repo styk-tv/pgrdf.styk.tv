@@ -1,26 +1,78 @@
-/* pgRDF docs custom theme — PostgreSQL blue + a green-teal accent */
+/* pgRDF docs theme — warm paper, one accent, a double theme.
+   Palette and claim colours follow the house system already in use on
+   fastwsp.com, so the two sites read as siblings. Term colours come from
+   the pgRDF web console, where they already mean something: they mark
+   classes, predicates, shapes and graphs, not brands. */
 
 :root {
-  --vp-c-brand-1:        #336791;   /* PostgreSQL elephant blue */
-  --vp-c-brand-2:        #2c5a7a;
-  --vp-c-brand-3:        #244a64;
-  --vp-c-brand-soft:     rgba(51, 103, 145, 0.14);
+  /* paper and ink */
+  --pg-bg:      #fbf5ec;  --pg-bg2:   #f3e9da;  --pg-card: #fffaf3;
+  --pg-fg:      #1c1917;  --pg-body:  #3d3833;  --pg-label:#6b625a;  --pg-dim: #a59b8f;
+  --pg-rule:    rgba(28,25,23,.12);  --pg-rule2: rgba(28,25,23,.22);
+  --pg-accent:  #b85c00;  --pg-accent2:#8a4400; --pg-on-accent:#fff;
+  --pg-wash:    rgba(184,92,0,.08);
 
-  --vp-c-tip-1:          #0f9d6e;   /* RDF "data" green */
-  --vp-c-tip-2:          #0d8a61;
-  --vp-c-tip-soft:       rgba(15, 157, 110, 0.14);
+  /* what a claim rests on */
+  --pg-shipped: #137049;  --pg-measured:#8f4800; --pg-gated:#cf7f1f; --pg-roadmap:#a59b8f;
 
-  --vp-home-hero-name-color: linear-gradient(120deg, #336791 30%, #0f9d6e);
-  --vp-home-hero-image-background-image: linear-gradient(-45deg, #336791 50%, #0f9d6e 50%);
-  --vp-home-hero-image-filter: blur(40px);
+  /* term colours — functional, from the web console */
+  --pg-t-class: #5b3aa6;  --pg-t-class-bg: #f1ecfa;
+  --pg-t-pred:  #1f6f7a;  --pg-t-pred-bg:  #e3f3f4;
+  --pg-t-shape: #a8541f;  --pg-t-shape-bg: #fbeede;
+  --pg-t-graph: #2f6fb0;  --pg-t-graph-bg: #e7f0fa;
+  --pg-t-lit:   #6b6b6b;  --pg-err:        #b13a3a;
+
+  /* map the house palette onto VitePress */
+  --vp-c-brand-1: var(--pg-accent);
+  --vp-c-brand-2: var(--pg-accent2);
+  --vp-c-brand-3: var(--pg-accent2);
+  --vp-c-brand-soft: var(--pg-wash);
+  --vp-c-tip-1: var(--pg-shipped);
+  --vp-c-tip-2: var(--pg-shipped);
+  --vp-c-tip-soft: rgba(19,112,73,.12);
+
+  --vp-c-bg: var(--pg-bg);
+  --vp-c-bg-alt: var(--pg-bg2);
+  --vp-c-bg-soft: var(--pg-card);
+  --vp-c-bg-elv: var(--pg-card);
+  --vp-c-text-1: var(--pg-fg);
+  --vp-c-text-2: var(--pg-body);
+  --vp-c-text-3: var(--pg-label);
+  --vp-c-divider: var(--pg-rule);
+  --vp-c-gutter: var(--pg-rule);
+  --vp-c-border: var(--pg-rule2);
+
+  --vp-home-hero-name-color: var(--pg-accent);
+  color-scheme: light;
 }
 
-.dark {
-  --vp-c-brand-1:        #6da3c8;
-  --vp-c-brand-2:        #4d87ad;
-  --vp-c-brand-3:        #336791;
-  --vp-c-brand-soft:     rgba(109, 163, 200, 0.16);
+html.dark {
+  --pg-bg:  #1c1b19;  --pg-bg2: #232220;  --pg-card: #262523;
+  --pg-fg:  #ecebe7;  --pg-body:#cfccc6;  --pg-label:#a29e97;  --pg-dim:  #6c6964;
+  --pg-rule: rgba(236,235,231,.1);  --pg-rule2: rgba(236,235,231,.19);
+  --pg-accent: #d2b06c;  --pg-accent2: #e2c68f;  --pg-on-accent: #1c1b19;
+  --pg-wash: rgba(236,235,231,.06);
+
+  --pg-shipped:#79c99e; --pg-measured:#c9b183; --pg-gated:#857761; --pg-roadmap:#6c6964;
+
+  --pg-t-class:#b9a2e8; --pg-t-class-bg:rgba(185,162,232,.12);
+  --pg-t-pred: #6fb3bd; --pg-t-pred-bg: rgba(111,179,189,.12);
+  --pg-t-shape:#d89a62; --pg-t-shape-bg:rgba(216,154,98,.12);
+  --pg-t-graph:#7fb3e8; --pg-t-graph-bg:rgba(127,179,232,.12);
+  --pg-t-lit:  #a29e97; --pg-err:       #e08585;
+
+  --vp-c-tip-soft: rgba(121,201,158,.12);
+  color-scheme: dark;
 }
+
+/* claim tags — every figure and number on this site says what it rests on */
+.tag{display:inline-block;font:600 10.5px/1 var(--vp-font-family-base);letter-spacing:.08em;
+     text-transform:uppercase;padding:4px 7px;border-radius:5px;vertical-align:2px;
+     border:1px solid currentColor;white-space:nowrap}
+.tag.shipped {color:var(--pg-shipped)}
+.tag.measured{color:var(--pg-measured)}
+.tag.gated   {color:var(--pg-gated)}
+.tag.roadmap {color:var(--pg-roadmap)}
 
 /* tighten code blocks a touch — the docs are SQL-heavy */
 .vp-doc div[class*='language-'] {
