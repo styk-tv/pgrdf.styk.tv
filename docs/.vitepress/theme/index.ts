@@ -26,6 +26,7 @@ import WatchItConclude  from './components/WatchItConclude.vue'
 import WatchItStop      from './components/WatchItStop.vue'
 import WatchItOrder     from './components/WatchItOrder.vue'
 import WatchItWalk      from './components/WatchItWalk.vue'
+import WatchItScope     from './components/WatchItScope.vue'
 
 export default {
   extends: DefaultTheme,
@@ -61,5 +62,6 @@ export default {
     app.component('WatchItStop', WatchItStop)
     app.component('WatchItOrder', WatchItOrder)
     app.component('WatchItWalk', WatchItWalk)
+    app.component('WatchItScope', WatchItScope)
   },
 }

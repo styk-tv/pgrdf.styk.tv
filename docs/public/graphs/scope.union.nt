@@ -1,0 +1,5 @@
+<http://example.org/alice> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://xmlns.com/foaf/0.1/Person> .
+<http://example.org/alice> <http://xmlns.com/foaf/0.1/name> "Alice Mbeki" .
+<http://example.org/alice> <http://xmlns.com/foaf/0.1/name> "Alice" .
+<http://example.org/alice> <http://example.org/deskPhone> "+27-21-555-0101" .
+<http://example.org/alice> <http://example.org/deskPhone> "+27-21-555-0144" .
