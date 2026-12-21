@@ -182,6 +182,7 @@ export default withMermaid(defineConfig({
             { text: 'Closure is a fixpoint',         link: '/mechanics/closure-is-a-fixpoint' },
             { text: 'Where SPARQL becomes SQL',      link: '/mechanics/sparql-becomes-sql' },
             { text: 'A typo compiles',               link: '/mechanics/a-typo-compiles' },
+            { text: 'Where the time goes',            link: '/mechanics/where-the-time-goes' },
             { text: 'Two files, one graph',             link: '/mechanics/two-files-one-graph' },
             { text: 'It prints the same',              link: '/mechanics/it-prints-the-same' },
             { text: 'Every row was true',             link: '/mechanics/every-row-was-true' },

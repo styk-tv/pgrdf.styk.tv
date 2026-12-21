@@ -27,6 +27,7 @@ import WatchItStop      from './components/WatchItStop.vue'
 import WatchItOrder     from './components/WatchItOrder.vue'
 import WatchItWalk      from './components/WatchItWalk.vue'
 import WatchItScope     from './components/WatchItScope.vue'
+import WhereTheTimeGoes from './components/WhereTheTimeGoes.vue'
 
 export default {
   extends: DefaultTheme,
@@ -63,5 +64,6 @@ export default {
     app.component('WatchItOrder', WatchItOrder)
     app.component('WatchItWalk', WatchItWalk)
     app.component('WatchItScope', WatchItScope)
+    app.component('WhereTheTimeGoes', WhereTheTimeGoes)
   },
 }
