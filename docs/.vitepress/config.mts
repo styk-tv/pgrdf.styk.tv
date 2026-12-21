@@ -160,6 +160,7 @@ export default withMermaid(defineConfig({
           items: [
             { text: 'Facts you did not write',       link: '/mechanics/what-reasoning-added' },
             { text: 'Closure is a fixpoint',         link: '/mechanics/closure-is-a-fixpoint' },
+            { text: 'Where SPARQL becomes SQL',      link: '/mechanics/sparql-becomes-sql' },
             { text: 'Domain and range do not check', link: '/mechanics/domain-and-range' },
             { text: 'Absence is not denial',         link: '/mechanics/absence-is-not-denial' },
           ],
