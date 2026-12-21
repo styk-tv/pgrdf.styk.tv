@@ -41,7 +41,7 @@ This is why pgRDF's lifecycle has an order at all, and why asking out of turn is
 import → materialize → validate → checkpoint
 ```
 
-Asking for a verdict on a graph that has only been imported does not return a verdict. It returns a refusal naming the state it needed, the state it found, and the order that fixes it:
+Asking for a verdict on a graph that has only been imported does not return a verdict. It returns a refusal naming the state it needed, the state it found, and the way out:
 
 ```
 validate requires lifecycle state [materialized, validated]
@@ -52,6 +52,71 @@ cure — order: import → materialize → validate → checkpoint
 This one carries no SQLSTATE, because nothing in the engine went wrong. It is a **policy** refusal: the request was well-formed, the graph was healthy, and the answer was withheld because answering would have been misleading. <span class="tag shipped">console v0.5.0</span>
 
 <p class="go"><a href="/console/mcp-tools#refusals">Which side refuses, and what it carries →</a></p>
+
+## The owner's other choice {#as-loaded}
+
+Since **v0.5.1** that cure names two routes rather than one, and the second one is the interesting one:
+
+```
+cure — order: import → materialize → validate → checkpoint
+     — or, the owner's choice, validate as loaded (as_loaded=true):
+       its verdict says the derived facts were not worked out
+```
+
+There is a real case for it. Sometimes you want to know what the shapes say about the data *exactly as it arrived*, before any reasoner has touched it — to see what the file itself asserts, or because you are debugging the loader rather than the ontology. Refusing that outright treats a legitimate question as a mistake.
+
+So `as_loaded=true` runs. No order gate, no freshness gate, a real verdict over real focus nodes. And then the design does the thing worth copying.
+
+### The verdict brands itself {#brand}
+
+The answer does not come back looking like an ordinary one. It carries `as_loaded: true`, the engine's own `materialization` state, and a `scope` sentence that says what you are holding:
+
+```
+validated as loaded: the engine reports materialization 'never',
+so the derived facts were not worked out; a rule that depends on
+them may pass without checking anything. Not advanced to validated.
+```
+
+Read the middle clause again, because it is the whole of [the empty-pass problem](/mechanics/empty-pass) stated by the system about its own answer: *a rule that depends on them may pass without checking anything.* If the materialization happens to be current, the same field says so instead — the sentence reports the state it found rather than assuming the bad case.
+
+### And it goes nowhere {#nowhere}
+
+This is the part that stops `as_loaded` quietly becoming the default.
+
+An as-loaded run **never moves the lifecycle**. The graph is not advanced to *validated*, no matter how cleanly it conforms. So `checkpoint` — which freezes a graph together with the verdict that justified it — still refuses, and still asks for the full order. Checkpoint's refusal never offers an as-loaded route at all.
+
+<p class="lede">You can judge data as loaded, watch it conform, and still have nothing you can freeze. The verdict exists; it leads nowhere.</p>
+
+A conforming as-loaded run does not even print the `next: pgrdf_checkpoint` line that an ordinary conforming run ends with. The absence is the signal.
+
+### Why this is the right shape {#shape}
+
+The obvious two answers were both worse. Refuse always, and a legitimate question becomes impossible. Advise instead of refusing, and the warning is a line of text in a log that nothing depends on.
+
+What shipped is neither:
+
+- the **order is the default**, and a refusal names it
+- the **exception is explicit** — a parameter someone had to type, not a fallback that happens when they forget
+- the **answer carries its own scope**, so the caller cannot mistake what they asked for
+- and the **privilege ends there**, because nothing downstream will accept it
+
+That last one is the load-bearing part. An escape hatch that produced a checkpointable verdict would be an escape hatch everyone uses. One that produces a verdict you can read but not build on is an escape hatch for exactly the case it was made for.
+
+### What the answer keeps, and the record does not {#record}
+
+One honest gap, named here rather than discovered later.
+
+The branding lives in the **answer**. The engine stores the verdict of an as-loaded run exactly as it stores any other, and the stored verdict does not say *as loaded*. So a reader coming back to it afterwards — through the console's verdict lines, or through the recorded acts — **cannot tell an as-loaded run from an ordinary one**.
+
+For the caller, nothing is ambiguous: they typed the parameter, and the answer told them what it meant. For everyone downstream of that moment, the distinction has evaporated.
+
+<p class="lede">Say "the answer says so", not "the record says so". They are not the same claim, and only one of them is true today.</p>
+
+It matters less than it might, because [a checkpoint still cannot rest on one](#nowhere) — the thing that would carry a bad verdict forward is exactly the thing that refuses it. But it is a real gap between what the system knows at call time and what it can say at rest, and it is precisely the gap this site keeps pointing at: [a verdict without its scope is not a measurement](/mechanics/which-graph-answered). Here the scope exists, and then is not kept.
+
+<p class="behind"><span class="behind-k">named, and being fixed</span> The console has this queued: stored verdicts shown with whether the derived facts were current when they ran, worked out from the engine's own materialize record rather than from a flag anyone has to remember to set. Until that ships, the paragraph above is the accurate reading. <span class="tag roadmap">queued</span></p>
+
+<p class="behind"><span class="behind-k">where these strings come from</span> The v0.5.1 wording in this section is the console's own release text, checked by the console against a live door. It is <strong>quoted here, not measured here</strong> — the client this site measures through still holds the tool surface it was given on connecting, which predates the release. Everything else on this page <em>is</em> measured, and is unchanged between the two versions: the refusal, its state names, the zero focus nodes, and both verdicts. These paragraphs get re-run and re-marked once the measuring client sees the new surface. <span class="tag shipped">console v0.5.1</span></p>
 
 ## Measured {#measured}
 

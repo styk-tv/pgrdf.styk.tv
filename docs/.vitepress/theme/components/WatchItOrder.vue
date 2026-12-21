@@ -10,11 +10,12 @@ PREFIX foaf: <http://xmlns.com/foaf/0.1/>
 `
 
 const STAGES = [
-  { id:'import',  t:'import',      sub:'→ ingested',     x:20  },
-  { id:'mat',     t:'materialize', sub:'→ materialized', x:275 },
-  { id:'val',     t:'validate',    sub:'→ validated',    x:530 },
+  { id:'import', t:'import',      sub:'→ ingested',     x:20  },
+  { id:'mat',    t:'materialize', sub:'→ materialized', x:205 },
+  { id:'val',    t:'validate',    sub:'→ validated',    x:390 },
+  { id:'ckpt',   t:'checkpoint',  sub:'→ frozen',       x:575 },
 ]
-const SW = 210, SY = 26, SH = 58
+const SW = 165, SY = 26, SH = 58
 
 const STEPS = [
   { file:'dr.r0.nt', done:['import'], at:'import', focus:0,
@@ -66,7 +67,9 @@ const STEPS = [
       <rect :x="s.x" :y="SY" :width="SW" :height="SH" rx="9"
             :class="['wo-box', { done: step.done.includes(s.id),
                                  at: step.at === s.id && !step.done.includes(s.id),
-                                 no: step.at === s.id && step.refused }]"/>
+                                 no: step.at === s.id && step.refused,
+                                 side: step.aside && s.id === 'val',
+                                 barred: step.aside && s.id === 'ckpt' }]"/>
       <text :x="s.x + SW/2" :y="SY + 26" class="wo-t">{{ s.t }}</text>
       <text :x="s.x + SW/2" :y="SY + 44" class="wo-s">{{ s.sub }}</text>
     </g>
@@ -104,6 +107,8 @@ const STEPS = [
 :deep(.wo-box.done){fill:var(--pg-card);stroke:var(--pg-shipped);stroke-width:1.6}
 :deep(.wo-box.at){stroke:var(--pg-accent);stroke-width:2}
 :deep(.wo-box.no){stroke:var(--pg-err);stroke-width:2;fill:rgba(177,58,58,.07)}
+:deep(.wo-box.side){stroke:var(--pg-gated);stroke-width:2;stroke-dasharray:5 3;fill:var(--pg-card)}
+:deep(.wo-box.barred){stroke:var(--pg-err);stroke-width:1.6;fill:none;opacity:.75}
 :deep(.wo-t){font:650 14px var(--vp-font-family-mono);fill:var(--pg-fg)}
 :deep(.wo-s){font:400 10.5px var(--vp-font-family-mono);fill:var(--pg-dim)}
 
